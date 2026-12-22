@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A countdown timer with dice-roll recognition." />
+    <title>Dice Flow Timer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="timer" aria-label="Double-click or double-tap to restart the timer">
+      <div class="time" aria-live="off">01:00</div>
+      <button class="status" type="button" aria-label="Play timer">&#9654;</button>
+      <p class="voice-status" role="status" aria-live="polite">Loading dice model...</p>
+    </main>
+
+    <section class="bar" aria-label="Timer controls">
+      <div class="control seconds">
+        <label class="label-row" for="seconds">SECONDS</label>
+        <div class="field-row">
+          <input id="seconds" type="number" value="60" min="1" step="1" />
+          <div class="quick">
+            <button type="button" data-seconds="5">+5s</button>
+            <button type="button" data-seconds="10">+10s</button>
+            <button type="button" data-seconds="-5">-5s</button>
+            <button type="button" data-seconds="-10">-10s</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="control notify">
+        <label class="label-row" for="notify">NOTIFY AT</label>
+        <div class="field-row">
+          <input id="notify" type="number" value="15" min="1" step="1" />
+          <div class="quick">
+            <button type="button" data-notify="5">+5s</button>
+            <button type="button" data-notify="10">+10s</button>
+            <button type="button" data-notify="-5">-5s</button>
+            <button type="button" data-notify="-10">-10s</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="control toggles">
+        <button class="toggle" id="sound-toggle" type="button" aria-label="Sound on" aria-pressed="true">
+          <span class="symbol" aria-hidden="true">&#128266;</span>
+        </button>
+      </div>
+
+      <div class="control dice-control">
+        <button class="toggle" id="dice-toggle" type="button" aria-label="Dice recognition off" aria-pressed="false" disabled>
+          <span class="symbol" aria-hidden="true">&#127922;</span>
+        </button>
+      </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
+    <script type="module" src="dist/app.js"></script>
+  </body>
+</html>

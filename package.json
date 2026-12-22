@@ -1,0 +1,15 @@
+{
+  "name": "dice-flow",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.js",
+    "build:checker": "tsc -p checker/tsconfig.json",
+    "build:all": "npm run build && npm run build:checker",
+    "dev": "tsc --watch",
+    "dev:checker": "tsc -p checker/tsconfig.json --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
