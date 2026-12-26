@@ -24,9 +24,16 @@ HTTPS.
 3. Click the dice button again to stop listening. Click the sound button to
    toggle the warning tone.
 
-Double-click or double-tap the timer to restart it, and use the play/pause button
-to pause or resume. The Seconds buttons adjust the remaining time while running,
-or the configured duration while paused. Notify At controls the warning time.
+Use Play to start or resume, Pause to pause, and Restart to start again from the
+configured duration. Restart is shown while the timer is stopped or paused.
+Double-click or double-tap the top half of the timer to restart, or the
+bottom-left and bottom-right to subtract or add 10 seconds. When the timer has
+keyboard focus, the left and right arrow keys also adjust the countdown. The
+Seconds buttons adjust the duration used on the next start or restart without
+changing the current countdown. Notify At controls the
+warning time. The Seconds and Notify At fields accept whole seconds or
+minutes:seconds, and display values of one minute or more as MM:SS.
+Select the information button for a quick guide to the controls.
 
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,

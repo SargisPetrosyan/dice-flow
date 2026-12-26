@@ -4,10 +4,15 @@ const elements = {
   stage: document.querySelector<HTMLElement>(".timer")!,
   time: document.querySelector<HTMLElement>(".time")!,
   play: document.querySelector<HTMLButtonElement>(".status")!,
+  restart: document.querySelector<HTMLButtonElement>(".restart")!,
+  feedback: document.querySelector<HTMLElement>(".tap-feedback")!,
   seconds: document.querySelector<HTMLInputElement>("#seconds")!,
   notify: document.querySelector<HTMLInputElement>("#notify")!,
   sound: document.querySelector<HTMLButtonElement>("#sound-toggle")!,
   dice: document.querySelector<HTMLButtonElement>("#dice-toggle")!,
+  info: document.querySelector<HTMLButtonElement>("#info-toggle")!,
+  infoDialog: document.querySelector<HTMLDialogElement>("#timer-info")!,
+  infoClose: document.querySelector<HTMLButtonElement>("#info-close")!,
   message: document.querySelector<HTMLElement>(".voice-status")!,
 };
 
@@ -21,24 +26,41 @@ let running = false;
 let started = false;
 let warningThreshold = 15;
 let warningTriggered = false;
-let lastTouch = 0;
+type TimerZone = "top" | "left" | "right";
+let lastTouchAt: number | null = null;
+let lastTap: { zone: TimerZone; time: number; x: number; y: number } | null = null;
+let firstMouseZone: TimerZone | null = null;
+let feedbackAnimation: Animation | null = null;
 
 function showMessage(message: string, isError = false): void {
   elements.message.textContent = message;
   elements.message.classList.toggle("error", isError);
 }
 
+function formatSeconds(total: number): string {
+  const seconds = String(total % 60).padStart(2, "0");
+  return total >= 60
+    ? `${String(Math.floor(total / 60)).padStart(2, "0")}:${seconds}`
+    : seconds;
+}
+
 function selectedValue(input: HTMLInputElement): number | null {
-  const value = Number(input.value);
+  const match = /^(\d+)(?::([0-5]\d))?$/.exec(input.value.trim());
+  const value = match
+    ? match[2] === undefined
+      ? Number(match[1])
+      : Number(match[1]) * 60 + Number(match[2])
+    : NaN;
   const valid =
-    input.value !== "" &&
     Number.isSafeInteger(value) &&
     value >= 1 &&
     Number.isSafeInteger(Date.now() + value * 1000);
   input.setCustomValidity(
-    valid ? "" : "Enter a valid positive whole number of seconds.",
+    valid ? "" : "Enter a positive time in seconds or minutes:seconds.",
   );
-  return input.reportValidity() ? value : null;
+  if (!input.reportValidity()) return null;
+  input.value = formatSeconds(value);
+  return value;
 }
 
 function playWarningTone(): void {
@@ -73,10 +95,11 @@ function renderTimer(): void {
   }
 
   const total = Math.ceil(remainingMs / 1000);
-  const minutes = Math.floor(total / 60);
-  elements.time.textContent = `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  const display = formatSeconds(total);
+  if (elements.time.textContent !== display) elements.time.textContent = display;
   elements.play.textContent = running ? "\u275a\u275a" : "\u25b6";
   elements.play.setAttribute("aria-label", running ? "Pause timer" : "Play timer");
+  elements.restart.hidden = running;
   const elapsed = Math.max(0, Math.min(1, 1 - remainingMs / durationMs));
   elements.stage.style.setProperty("--elapsed", `${elapsed * 100}%`);
   const warning = total > 0 && total <= warningThreshold;
@@ -115,16 +138,54 @@ function toggleTimer(): void {
   renderTimer();
 }
 
-function adjustInput(input: HTMLInputElement, adjustment: number): void {
+function adjustRemaining(adjustment: number): boolean {
+  const now = Date.now();
+  const current = running ? Math.max(0, endAt - now) : remainingMs;
+  const next = Math.max(0, current + adjustment * 1000);
+  if (!Number.isSafeInteger(now + next)) {
+    showMessage("The remaining time is too large.", true);
+    return false;
+  }
+  remainingMs = next;
+  if (running) endAt = now + next;
+  if (next > 0) started = true;
+  renderTimer();
+  return true;
+}
+
+function timerZone(x: number, y: number): TimerZone {
+  const bounds = elements.stage.getBoundingClientRect();
+  if (y < bounds.top + bounds.height / 2) return "top";
+  return x < bounds.left + bounds.width / 2 ? "left" : "right";
+}
+
+function activateZone(zone: TimerZone): void {
+  if (zone === "top") {
+    restartTimer();
+    return;
+  }
+  const adjustment = zone === "left" ? -10 : 10;
+  if (!adjustRemaining(adjustment)) return;
+  elements.feedback.textContent = adjustment > 0 ? "+10" : "-10";
+  elements.feedback.classList.toggle("feedback-right", zone === "right");
+  feedbackAnimation?.cancel();
+  feedbackAnimation = elements.feedback.animate(
+    [{ opacity: 0.9 }, { opacity: 0 }],
+    { duration: 800, easing: "ease-out" },
+  );
+}
+
+function adjustInput(input: HTMLInputElement, adjustment: number): number | null {
   const current = selectedValue(input);
-  if (current === null) return;
+  if (current === null) return null;
   const next = Math.max(1, current + adjustment);
   if (!Number.isSafeInteger(Date.now() + next * 1000)) {
     input.setCustomValidity("The seconds value is too large.");
     input.reportValidity();
-    return;
+    return null;
   }
-  input.value = String(next);
+  input.value = formatSeconds(next);
+  return next;
 }
 
 function updateWarningThreshold(): void {
@@ -189,36 +250,77 @@ elements.notify.addEventListener("change", updateWarningThreshold);
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-seconds]"))) {
   button.addEventListener("click", () => {
     const adjustment = Number(button.dataset.seconds);
-    if (running) {
-      endAt = Math.max(Date.now(), endAt + adjustment * 1000);
-      renderTimer();
-    } else {
-      adjustInput(elements.seconds, adjustment);
-    }
+    adjustInput(elements.seconds, adjustment);
   });
 }
 
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-notify]"))) {
   button.addEventListener("click", () => {
-    adjustInput(elements.notify, Number(button.dataset.notify));
-    updateWarningThreshold();
+    if (adjustInput(elements.notify, Number(button.dataset.notify)) !== null) {
+      updateWarningThreshold();
+    }
   });
 }
 
 elements.play.addEventListener("click", toggleTimer);
+elements.restart.addEventListener("click", restartTimer);
+elements.stage.addEventListener("click", (event) => {
+  if (event.target instanceof Element && event.target.closest("button")) {
+    firstMouseZone = null;
+    return;
+  }
+  if (lastTouchAt !== null && Date.now() - lastTouchAt < 700) return;
+  if (event.detail % 2 === 1) firstMouseZone = timerZone(event.clientX, event.clientY);
+});
 elements.stage.addEventListener("dblclick", (event) => {
   if (event.target instanceof Element && event.target.closest("button")) return;
-  if (Date.now() - lastTouch < 500) return;
-  restartTimer();
+  if (lastTouchAt !== null && Date.now() - lastTouchAt < 700) return;
+  const zone = timerZone(event.clientX, event.clientY);
+  if (zone === firstMouseZone) activateZone(zone);
+  firstMouseZone = null;
 });
 elements.stage.addEventListener("touchend", (event) => {
-  if (event.target instanceof Element && event.target.closest("button")) return;
   const now = Date.now();
-  if (now - lastTouch < 350) {
-    event.preventDefault();
-    restartTimer();
+  lastTouchAt = now;
+  firstMouseZone = null;
+  if (
+    (event.target instanceof Element && event.target.closest("button")) ||
+    event.touches.length > 0 ||
+    event.changedTouches.length !== 1
+  ) {
+    lastTap = null;
+    return;
   }
-  lastTouch = now;
+  const { clientX: x, clientY: y } = event.changedTouches[0];
+  const zone = timerZone(x, y);
+  if (
+    lastTap &&
+    lastTap.zone === zone &&
+    now - lastTap.time < 350 &&
+    Math.hypot(x - lastTap.x, y - lastTap.y) <= 48
+  ) {
+    event.preventDefault();
+    lastTap = null;
+    activateZone(zone);
+  } else {
+    lastTap = { zone, time: now, x, y };
+  }
+}, { passive: false });
+elements.stage.addEventListener("touchcancel", () => {
+  lastTap = null;
+});
+elements.stage.addEventListener("keydown", (event) => {
+  if (
+    event.target !== elements.stage ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    activateZone(event.key === "ArrowLeft" ? "left" : "right");
+  }
 });
 
 elements.sound.addEventListener("click", () => {
@@ -227,6 +329,8 @@ elements.sound.addEventListener("click", () => {
   elements.sound.setAttribute("aria-label", soundEnabled ? "Sound on" : "Sound off");
 });
 elements.dice.addEventListener("click", () => void toggleDice());
+elements.info.addEventListener("click", () => elements.infoDialog.showModal());
+elements.infoClose.addEventListener("click", () => elements.infoDialog.close());
 
 renderTimer();
 window.setInterval(() => {

@@ -1,0 +1,511 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
+
+const root = path.join(__dirname, "..");
+const source = fs.readFileSync(path.join(root, "src/app.ts"), "utf8");
+const script = ts.transpile(source, {
+  module: ts.ModuleKind.CommonJS,
+  target: ts.ScriptTarget.ES2020,
+});
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+function createApp() {
+  let now = 1_000_000;
+  let interval;
+  let intervalCount = 0;
+  let tones = 0;
+
+  class Element {
+    constructor(value = "") {
+      this.value = value;
+      this.dataset = {};
+      this.listeners = {};
+      this.attributes = {};
+      this.classList = {
+        values: new Set(),
+        toggle(name, enabled) {
+          if (enabled) this.values.add(name);
+          else this.values.delete(name);
+        },
+        contains(name) {
+          return this.values.has(name);
+        },
+      };
+      this.style = { setProperty() {} };
+    }
+
+    addEventListener(name, callback) {
+      this.listeners[name] = callback;
+    }
+
+    dispatch(name, properties = {}) {
+      this.listeners[name]?.({ target: this, preventDefault() {}, ...properties });
+    }
+
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 320, height: 400 };
+    }
+
+    animate() {
+      const animation = { cancelled: false, cancel() { this.cancelled = true; } };
+      this.animations ??= [];
+      this.animations.push(animation);
+      return animation;
+    }
+
+    setAttribute(name, value) {
+      this.attributes[name] = value;
+    }
+
+    setCustomValidity(message) {
+      this.validationMessage = message;
+    }
+
+    reportValidity() {
+      return !this.validationMessage;
+    }
+
+    showModal() {
+      this.open = true;
+    }
+
+    close() {
+      this.open = false;
+    }
+
+    closest() {
+      return null;
+    }
+  }
+
+  const elements = {
+    ".timer": new Element(),
+    ".time": new Element(),
+    ".tap-feedback": new Element(),
+    ".status": new Element(),
+    ".restart": new Element(),
+    "#seconds": new Element("01:00"),
+    "#notify": new Element("15"),
+    "#sound-toggle": new Element(),
+    "#dice-toggle": new Element(),
+    "#info-toggle": new Element(),
+    "#timer-info": new Element(),
+    "#info-close": new Element(),
+    ".voice-status": new Element(),
+  };
+  const buttons = { seconds: [], notify: [] };
+  for (const [, type, amount] of html.matchAll(/data-(seconds|notify)="(-?\d+)"/g)) {
+    const button = new Element();
+    button.dataset[type] = amount;
+    buttons[type].push(button);
+  }
+
+  class FakeDate extends Date {
+    static now() {
+      return now;
+    }
+  }
+
+  class AudioContext {
+    constructor() {
+      tones++;
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    createOscillator() {
+      return {
+        frequency: { setValueAtTime() {} },
+        connect() {},
+        start() {},
+        stop() {},
+        addEventListener() {},
+      };
+    }
+    createGain() {
+      return {
+        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {},
+      };
+    }
+  }
+
+  const context = {
+    exports: {},
+    require() {
+      return {
+        VoiceRecognizer: class {
+          async loadFromUrls() {}
+        },
+      };
+    },
+    document: {
+      querySelector: (selector) => elements[selector],
+      querySelectorAll: (selector) =>
+        buttons[selector === "[data-seconds]" ? "seconds" : "notify"],
+    },
+    window: {
+      setInterval: (callback) => {
+        interval = callback;
+        intervalCount++;
+      },
+    },
+    Element,
+    AudioContext,
+    Date: FakeDate,
+    console,
+  };
+  vm.runInNewContext(script, context);
+
+  return {
+    elements,
+    buttons,
+    adjust(type, amount) {
+      const button = buttons[type].find((item) => Number(item.dataset[type]) === amount);
+      assert.ok(button, `missing ${type} ${amount} button`);
+      button.dispatch("click");
+    },
+    advance(seconds) {
+      now += seconds * 1000;
+      interval();
+    },
+    doubleClick(zone) {
+      const position = {
+        top: { clientX: 160, clientY: 40 },
+        left: { clientX: 80, clientY: 320 },
+        right: { clientX: 240, clientY: 320 },
+      }[zone];
+      elements[".timer"].dispatch("click", { ...position, detail: 1 });
+      elements[".timer"].dispatch("click", { ...position, detail: 2 });
+      elements[".timer"].dispatch("dblclick", position);
+    },
+    tap(x, y, properties = {}) {
+      elements[".timer"].dispatch("touchend", {
+        touches: [],
+        changedTouches: [{ clientX: x, clientY: y }],
+        ...properties,
+      });
+    },
+    restart() {
+      this.doubleClick("top");
+    },
+    get tones() {
+      return tones;
+    },
+    get intervalCount() {
+      return intervalCount;
+    },
+  };
+}
+
+test("seconds adjustments persist through pause and restart", () => {
+  const app = createApp();
+  for (const type of ["seconds", "notify"]) {
+    assert.deepEqual(app.buttons[type].map((button) => Number(button.dataset[type])), [5, 15, -5, -15]);
+  }
+
+  app.adjust("seconds", 5);
+  assert.equal(app.elements["#seconds"].value, "01:05");
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.equal(app.elements["#notify"].value, "15");
+
+  app.elements[".status"].dispatch("click");
+  app.advance(10);
+  app.adjust("seconds", -15);
+  assert.equal(app.elements["#seconds"].value, "50");
+  assert.equal(app.elements[".time"].textContent, "55");
+
+  app.elements[".status"].dispatch("click");
+  app.adjust("seconds", 5);
+  assert.equal(app.elements[".time"].textContent, "55");
+  app.elements[".status"].dispatch("click");
+  assert.equal(app.elements[".time"].textContent, "55");
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "55");
+});
+
+test("notification adjustments are independent and control warning timing", () => {
+  const app = createApp();
+  app.adjust("notify", 15);
+  app.adjust("notify", -5);
+  assert.equal(app.elements["#notify"].value, "25");
+  assert.equal(app.elements["#seconds"].value, "01:00");
+  assert.equal(app.elements[".time"].textContent, "01:00");
+
+  app.elements[".status"].dispatch("click");
+  app.advance(34);
+  assert.equal(app.tones, 0);
+  app.advance(1);
+  assert.equal(app.tones, 1);
+  assert.equal(app.elements[".timer"].classList.contains("warning"), true);
+
+  app.restart();
+  app.advance(35);
+  assert.equal(app.tones, 2);
+});
+
+test("decreases clamp to one second without changing the other setting", () => {
+  const app = createApp();
+  for (let i = 0; i < 5; i++) app.adjust("seconds", -15);
+  app.adjust("notify", -15);
+  assert.equal(app.elements["#seconds"].value, "01");
+  assert.equal(app.elements["#notify"].value, "01");
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "01");
+});
+
+test("changing duration does not end a running countdown", () => {
+  const app = createApp();
+  app.elements[".status"].dispatch("click");
+  app.advance(55);
+  app.adjust("seconds", -15);
+  assert.equal(app.elements["#seconds"].value, "45");
+  assert.equal(app.elements[".time"].textContent, "05");
+  app.advance(5);
+  assert.equal(app.elements[".time"].textContent, "00");
+  app.elements[".status"].dispatch("click");
+  assert.equal(app.elements[".time"].textContent, "45");
+});
+
+test("play, pause, and restart controls follow the timer state", () => {
+  const app = createApp();
+  const play = app.elements[".status"];
+  const restart = app.elements[".restart"];
+
+  assert.equal(play.attributes["aria-label"], "Play timer");
+  assert.equal(restart.hidden, false);
+  play.dispatch("click");
+  assert.equal(play.attributes["aria-label"], "Pause timer");
+  assert.equal(restart.hidden, true);
+
+  app.advance(10);
+  play.dispatch("click");
+  assert.equal(play.attributes["aria-label"], "Play timer");
+  assert.equal(restart.hidden, false);
+  app.adjust("seconds", 15);
+  restart.dispatch("click");
+  assert.equal(app.elements[".time"].textContent, "01:15");
+  assert.equal(play.attributes["aria-label"], "Pause timer");
+  assert.equal(restart.hidden, true);
+
+  app.advance(75);
+  assert.equal(play.attributes["aria-label"], "Play timer");
+  assert.equal(restart.hidden, false);
+});
+
+test("the display switches between minutes and padded seconds", () => {
+  const app = createApp();
+  const time = app.elements[".time"];
+  app.doubleClick("right");
+  assert.equal(time.textContent, "01:10");
+  app.elements[".status"].dispatch("click");
+  app.advance(10);
+  assert.equal(time.textContent, "01:00");
+  app.advance(1);
+  assert.equal(time.textContent, "59");
+  app.advance(49);
+  assert.equal(time.textContent, "10");
+  app.advance(5);
+  assert.equal(time.textContent, "05");
+  app.advance(5);
+  assert.equal(time.textContent, "00");
+});
+
+test("countdown adjustments work while running and paused without changing settings", () => {
+  const app = createApp();
+  const time = app.elements[".time"];
+  const play = app.elements[".status"];
+  play.dispatch("click");
+  app.advance(5);
+  app.doubleClick("right");
+  assert.equal(time.textContent, "01:05");
+  app.advance(3);
+  app.doubleClick("left");
+  assert.equal(time.textContent, "52");
+  play.dispatch("click");
+  app.doubleClick("right");
+  assert.equal(time.textContent, "01:02");
+  app.advance(5);
+  assert.equal(time.textContent, "01:02");
+  play.dispatch("click");
+  app.doubleClick("left");
+  assert.equal(time.textContent, "52");
+  assert.equal(app.elements["#seconds"].value, "01:00");
+  assert.equal(app.elements["#notify"].value, "15");
+  app.restart();
+  assert.equal(time.textContent, "01:00");
+  assert.equal(app.intervalCount, 1);
+});
+
+test("subtracting clamps at zero and adding time can resume a stopped timer", () => {
+  const app = createApp();
+  const time = app.elements[".time"];
+  app.elements[".status"].dispatch("click");
+  app.advance(55);
+  app.doubleClick("left");
+  assert.equal(time.textContent, "00");
+  assert.equal(app.elements[".status"].attributes["aria-label"], "Play timer");
+  app.doubleClick("right");
+  assert.equal(time.textContent, "10");
+  app.elements[".status"].dispatch("click");
+  app.advance(1);
+  assert.equal(time.textContent, "09");
+});
+
+test("countdown adjustments still trigger warnings at the configured threshold", () => {
+  const app = createApp();
+  app.elements[".status"].dispatch("click");
+  app.advance(40);
+  app.doubleClick("left");
+  assert.equal(app.tones, 1);
+  app.doubleClick("right");
+  app.advance(5);
+  assert.equal(app.tones, 2);
+});
+
+test("both settings format adjustments across the one-minute boundary", () => {
+  const app = createApp();
+  const seconds = app.elements["#seconds"];
+  const notify = app.elements["#notify"];
+
+  app.adjust("seconds", 5);
+  assert.equal(seconds.value, "01:05");
+  app.adjust("seconds", -15);
+  assert.equal(seconds.value, "50");
+
+  notify.value = "55";
+  notify.dispatch("change");
+  app.adjust("notify", 5);
+  assert.equal(notify.value, "01:00");
+  app.adjust("notify", -5);
+  assert.equal(notify.value, "55");
+  assert.equal(seconds.value, "50");
+
+  notify.value = "10";
+  notify.dispatch("change");
+  app.adjust("notify", -5);
+  assert.equal(notify.value, "05");
+});
+
+test("manual seconds and minutes:seconds settings control restart and notification", () => {
+  const app = createApp();
+  const seconds = app.elements["#seconds"];
+  const notify = app.elements["#notify"];
+
+  seconds.value = "70";
+  seconds.dispatch("change");
+  assert.equal(seconds.value, "01:10");
+  notify.value = "1:00";
+  notify.dispatch("change");
+  assert.equal(notify.value, "01:00");
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "01:10");
+  app.advance(9);
+  assert.equal(app.tones, 0);
+  app.advance(1);
+  assert.equal(app.tones, 1);
+});
+
+test("invalid settings report an error without changing the saved threshold", () => {
+  const app = createApp();
+  const notify = app.elements["#notify"];
+  notify.value = "1:60";
+  notify.dispatch("change");
+  assert.ok(notify.validationMessage);
+
+  app.elements[".status"].dispatch("click");
+  app.advance(45);
+  assert.equal(app.tones, 1);
+});
+
+test("information opens and closes without interrupting the timer", () => {
+  const app = createApp();
+  app.elements[".status"].dispatch("click");
+  app.elements["#info-toggle"].dispatch("click");
+  assert.equal(app.elements["#timer-info"].open, true);
+  app.advance(5);
+  app.elements["#info-close"].dispatch("click");
+  assert.equal(app.elements["#timer-info"].open, false);
+  assert.equal(app.elements[".time"].textContent, "55");
+  assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
+});
+
+test("touch double-taps trigger only their zone and replace fading feedback", () => {
+  const app = createApp();
+  const time = app.elements[".time"];
+  const feedback = app.elements[".tap-feedback"];
+
+  app.tap(80, 320);
+  assert.equal(time.textContent, "01:00");
+  app.tap(80, 320);
+  assert.equal(time.textContent, "50");
+  assert.equal(feedback.textContent, "-10");
+  assert.equal(feedback.classList.contains("feedback-right"), false);
+
+  app.doubleClick("left");
+  assert.equal(time.textContent, "50");
+  app.tap(240, 320);
+  app.tap(240, 320);
+  assert.equal(time.textContent, "01:00");
+  assert.equal(feedback.textContent, "+10");
+  assert.equal(feedback.classList.contains("feedback-right"), true);
+  assert.equal(feedback.animations[0].cancelled, true);
+
+  app.tap(160, 40);
+  app.tap(160, 40);
+  assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
+  app.advance(10);
+  app.tap(160, 40);
+  app.tap(160, 40);
+  assert.equal(time.textContent, "01:00");
+});
+
+test("cross-zone, distant, delayed, and button touches do not trigger gestures", () => {
+  const app = createApp();
+  const stage = app.elements[".timer"];
+  const button = app.elements[".status"];
+  button.closest = () => button;
+
+  app.tap(155, 320);
+  app.tap(165, 320);
+  app.tap(80, 320, { target: button });
+  app.tap(80, 320);
+  app.tap(140, 320);
+  app.advance(0.4);
+  app.tap(140, 320);
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.equal(app.elements[".tap-feedback"].animations, undefined);
+
+  app.advance(1);
+  stage.dispatch("click", { clientX: 155, clientY: 320, detail: 1 });
+  stage.dispatch("click", { clientX: 165, clientY: 320, detail: 2 });
+  stage.dispatch("dblclick", { clientX: 165, clientY: 320 });
+  assert.equal(app.elements[".time"].textContent, "01:00");
+});
+
+test("keyboard arrows adjust the focused timer", () => {
+  const app = createApp();
+  const stage = app.elements[".timer"];
+  stage.dispatch("keydown", { key: "ArrowRight" });
+  assert.equal(app.elements[".time"].textContent, "01:10");
+  stage.dispatch("keydown", { key: "ArrowLeft" });
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  stage.dispatch("keydown", { key: "ArrowRight", target: app.elements[".status"] });
+  assert.equal(app.elements[".time"].textContent, "01:00");
+});
+
+test("successive desktop double-clicks each adjust the timer", () => {
+  const app = createApp();
+  const stage = app.elements[".timer"];
+  for (const detail of [1, 2, 3, 4]) {
+    stage.dispatch("click", { clientX: 80, clientY: 320, detail });
+    if (detail % 2 === 0) {
+      stage.dispatch("dblclick", { clientX: 80, clientY: 320 });
+    }
+  }
+  assert.equal(app.elements[".time"].textContent, "40");
+});

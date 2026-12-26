@@ -5,12 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=tap-controls-3" />
   </head>
   <body>
-    <main class="timer" aria-label="Double-click or double-tap to restart the timer">
+    <main class="timer" tabindex="0" aria-label="Timer. Double-tap the top to restart, or the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
       <div class="time" aria-live="off">01:00</div>
-      <button class="status" type="button" aria-label="Play timer">&#9654;</button>
+      <div class="timer-actions">
+        <button class="status timer-action" type="button" aria-label="Play timer">&#9654;</button>
+        <button class="restart timer-action" type="button" aria-label="Restart timer">&#8635;</button>
+      </div>
+      <div class="tap-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
       <p class="voice-status" role="status" aria-live="polite">Loading dice model...</p>
     </main>
 
@@ -18,12 +22,12 @@
       <div class="control seconds">
         <label class="label-row" for="seconds">SECONDS</label>
         <div class="field-row">
-          <input id="seconds" type="number" value="60" min="1" step="1" />
+          <input id="seconds" type="text" inputmode="numeric" value="01:00" title="Enter seconds or minutes:seconds" />
           <div class="quick">
             <button type="button" data-seconds="5">+5s</button>
-            <button type="button" data-seconds="10">+10s</button>
+            <button type="button" data-seconds="15">+15s</button>
             <button type="button" data-seconds="-5">-5s</button>
-            <button type="button" data-seconds="-10">-10s</button>
+            <button type="button" data-seconds="-15">-15s</button>
           </div>
         </div>
       </div>
@@ -31,31 +35,48 @@
       <div class="control notify">
         <label class="label-row" for="notify">NOTIFY AT</label>
         <div class="field-row">
-          <input id="notify" type="number" value="15" min="1" step="1" />
+          <input id="notify" type="text" inputmode="numeric" value="15" title="Enter seconds or minutes:seconds" />
           <div class="quick">
             <button type="button" data-notify="5">+5s</button>
-            <button type="button" data-notify="10">+10s</button>
+            <button type="button" data-notify="15">+15s</button>
             <button type="button" data-notify="-5">-5s</button>
-            <button type="button" data-notify="-10">-10s</button>
+            <button type="button" data-notify="-15">-15s</button>
           </div>
         </div>
       </div>
 
-      <div class="control toggles">
-        <button class="toggle" id="sound-toggle" type="button" aria-label="Sound on" aria-pressed="true">
+      <div class="sidebar" aria-label="Sound, dice, and information controls">
+        <button class="toggle" id="sound-toggle" type="button" title="Toggle warning sound" aria-label="Sound on" aria-pressed="true">
           <span class="symbol" aria-hidden="true">&#128266;</span>
         </button>
-      </div>
-
-      <div class="control dice-control">
-        <button class="toggle" id="dice-toggle" type="button" aria-label="Dice recognition off" aria-pressed="false" disabled>
+        <button class="toggle" id="dice-toggle" type="button" title="Toggle dice recognition" aria-label="Dice recognition off" aria-pressed="false" disabled>
           <span class="symbol" aria-hidden="true">&#127922;</span>
+        </button>
+        <button class="toggle" id="info-toggle" type="button" title="How to use the timer" aria-label="Timer information" aria-haspopup="dialog">
+          <span class="symbol" aria-hidden="true">&#9432;</span>
         </button>
       </div>
     </section>
 
+    <dialog class="info-dialog" id="timer-info" aria-labelledby="info-title">
+      <div class="info-heading">
+        <h2 id="info-title">How to use Dice Flow</h2>
+        <button class="info-close" id="info-close" type="button" aria-label="Close information" autofocus>&times;</button>
+      </div>
+      <p><strong>Play/Pause</strong> starts or pauses. <strong>Restart</strong> resets and starts.</p>
+      <p><strong>Seconds</strong> sets the duration; <strong>Notify At</strong> sets the warning. <strong>Sound</strong> toggles alerts; <strong>Dice</strong> uses the microphone to restart on a roll.</p>
+      <h3>Timer Controls</h3>
+      <p>Double-tap or double-click the timer:</p>
+      <ul>
+        <li>Top: restart.</li>
+        <li>Bottom-left: &minus;10 seconds.</li>
+        <li>Bottom-right: +10 seconds.</li>
+      </ul>
+      <p>The &minus;10 and +10 indicators briefly appear and fade, like YouTube. Arrow keys also adjust a focused timer.</p>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
-    <script type="module" src="dist/app.js"></script>
+    <script type="module" src="dist/app.js?v=tap-controls-2"></script>
   </body>
 </html>
