@@ -105,6 +105,25 @@ body {
   display: none;
 }
 
+.timer-action svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+.status svg {
+  fill: currentColor;
+}
+
+.status .pause-icon,
+.status.is-running .play-icon {
+  display: none;
+}
+
+.status.is-running .pause-icon {
+  display: block;
+}
+
 .tap-feedback {
   position: absolute;
   z-index: 1;
@@ -142,6 +161,19 @@ body {
 .voice-status.error {
   color: #fff;
   background: #991b1b;
+}
+
+.settings-error:not(:empty) {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  bottom: calc(16px + clamp(0.75rem, 3.3vw, 2.25rem));
+  left: 8px;
+  margin: 0;
+  background: #991b1b;
+  font-size: clamp(0.75rem, 3.3vw, 2.25rem);
+  text-align: center;
+  pointer-events: none;
 }
 
 .bar {

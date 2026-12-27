@@ -5,16 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=sound-toggle-9" />
+    <link rel="stylesheet" href="styles.css?v=timer-icons-11" />
   </head>
   <body>
     <main class="timer" tabindex="0" aria-label="Timer. Double-tap the top to restart, or the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
       <div class="time" aria-live="off">01:00</div>
       <div class="timer-actions">
-        <button class="status timer-action" type="button" aria-label="Play timer">&#9654;</button>
-        <button class="restart timer-action" type="button" aria-label="Restart timer">&#8635;</button>
+        <button class="status timer-action" type="button" aria-label="Play timer">
+          <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4v16l12-8z" /></svg>
+          <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+        </button>
+        <button class="restart timer-action" type="button" aria-label="Restart timer">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11a7 7 0 1 0 .1 2" /><path d="M19 5v6h-5" /></svg>
+        </button>
       </div>
       <div class="tap-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+      <p class="settings-error" role="status" aria-live="polite"></p>
       <p class="voice-status" role="status" aria-live="polite">Loading dice model...</p>
     </main>
 
@@ -86,6 +92,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
-    <script type="module" src="dist/app.js?v=sound-toggle-9"></script>
+    <script type="module" src="dist/app.js?v=timer-notify-12"></script>
   </body>
 </html>

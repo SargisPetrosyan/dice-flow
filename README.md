@@ -32,8 +32,10 @@ keyboard focus, the left and right arrow keys also adjust the countdown. The
 Seconds buttons adjust the duration used on the next start or restart without
 changing the current countdown. For both Seconds and Notify At, the buttons
 are arranged as -5 and +5 above -15 and +15. Notify At controls the warning
-time. The Seconds and Notify At fields accept whole seconds or
-minutes:seconds, and display values of one minute or more as MM:SS.
+time for the next start or restart; changing it does not affect a countdown
+already in progress, including when paused. The Seconds and Notify At fields accept whole seconds or
+minutes:seconds, and display values of one minute or more as MM:SS. Notify At
+cannot exceed Seconds; lower Notify At before setting a shorter duration.
 During the warning, the countdown briefly grows to twice its size and
 then shrinks with each displayed second. It may be clipped on smaller screens.
 Use the centered arrow above the toolbar to hide or show it.

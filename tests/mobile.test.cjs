@@ -161,6 +161,37 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await page.evaluate(() => window.visualViewport.scale), settings.scale);
       });
 
+      await t.test("timer button icons are centered and controls work", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const play = page.locator(".status");
+        const restart = page.locator(".restart");
+        async function assertCentered(button, icon) {
+          const buttonBox = await button.boundingBox();
+          const iconBox = await icon.boundingBox();
+          assert.ok(Math.abs((buttonBox.x + buttonBox.width / 2) - (iconBox.x + iconBox.width / 2)) < 1);
+          assert.ok(Math.abs((buttonBox.y + buttonBox.height / 2) - (iconBox.y + iconBox.height / 2)) < 1);
+        }
+        await assertCentered(play, page.locator(".play-icon"));
+        await assertCentered(restart, restart.locator("svg"));
+        await play.tap();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+        await assertCentered(play, page.locator(".pause-icon path"));
+        assert.equal(await restart.isVisible(), false);
+        await play.tap();
+        assert.equal(await play.getAttribute("aria-label"), "Play timer");
+        assert.equal(await restart.isVisible(), true);
+        await restart.tap();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+      });
+
       await t.test("sound button toggles and restores the saved preference", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
@@ -183,6 +214,79 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await sound.getAttribute("aria-label"), "Sound on");
       });
 
+      await t.test("notification cannot exceed the configured duration", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const seconds = page.locator("#seconds");
+        const notify = page.locator("#notify");
+        await seconds.fill("20");
+        await seconds.blur();
+        await page.locator('[data-notify="15"]').tap();
+        assert.equal(await notify.inputValue(), "15");
+        assert.match(await page.locator(".settings-error").textContent(), /cannot exceed/);
+        await notify.fill("25");
+        await notify.blur();
+        assert.equal(await notify.inputValue(), "15");
+        await seconds.fill("10");
+        await seconds.blur();
+        assert.equal(await seconds.inputValue(), "20");
+        await notify.fill("20");
+        await notify.blur();
+        assert.equal(await notify.inputValue(), "20");
+        assert.equal(await page.locator(".settings-error").textContent(), "");
+        await notify.fill("0");
+        await notify.blur();
+        await seconds.fill("0");
+        await seconds.blur();
+        await page.locator('[data-notify="5"]').tap();
+        assert.equal(await seconds.inputValue(), "00");
+        assert.equal(await notify.inputValue(), "00");
+      });
+
+      await t.test("notify setting takes effect only after restart", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.clock.install();
+        await page.goto(url);
+        await page.locator("#notify").fill("3");
+        await page.locator("#notify").dispatchEvent("change");
+        await page.locator("#seconds").fill("5");
+        await page.locator("#seconds").dispatchEvent("change");
+        await page.locator(".restart").tap();
+        await page.locator("#notify").fill("5");
+        await page.locator("#notify").fill("4");
+        assert.equal(await page.locator(".time").textContent(), "05");
+        assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), false);
+        await page.clock.fastForward(2000);
+        assert.equal(await page.locator(".time").textContent(), "03");
+        assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), true);
+        await page.locator("#notify").fill("1");
+        await page.locator("#notify").fill("2");
+        assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), true);
+        await page.locator(".status").tap();
+        await page.locator(".restart").tap();
+        assert.equal(await page.locator(".time").textContent(), "05");
+        await page.clock.fastForward(2000);
+        assert.equal(await page.locator(".time").textContent(), "03");
+        assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), false);
+        await page.clock.fastForward(1000);
+        assert.equal(await page.locator(".time").textContent(), "02");
+        assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), true);
+      });
+
       await t.test("warning scales without moving controls", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
@@ -194,9 +298,9 @@ test("mobile toolbar and warning animation", async (t) => {
         const page = await context.newPage();
         await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
         await page.goto(url);
-        await page.locator("#seconds").fill("3");
         await page.locator("#notify").fill("3");
         await page.locator("#notify").dispatchEvent("change");
+        await page.locator("#seconds").fill("3");
         await page.locator(".restart").tap();
         const result = await page.locator(".time").evaluate((el) => {
           const animation = el.getAnimations()[0];
@@ -235,9 +339,9 @@ test("mobile toolbar and warning animation", async (t) => {
         const page = await context.newPage();
         await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
         await page.goto(url);
-        await page.locator("#seconds").fill("3");
         await page.locator("#notify").fill("3");
         await page.locator("#notify").dispatchEvent("change");
+        await page.locator("#seconds").fill("3");
         await page.locator(".restart").tap();
         assert.equal(await page.locator(".time").evaluate((el) => el.getAnimations().length), 0);
         assert.equal(await page.locator(".timer").evaluate((el) => el.classList.contains("warning")), true);

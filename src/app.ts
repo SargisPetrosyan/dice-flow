@@ -14,6 +14,7 @@ const elements = {
   infoDialog: document.querySelector<HTMLDialogElement>("#timer-info")!,
   infoClose: document.querySelector<HTMLButtonElement>("#info-close")!,
   message: document.querySelector<HTMLElement>(".voice-status")!,
+  settingsError: document.querySelector<HTMLElement>(".settings-error")!,
   bar: document.querySelector<HTMLElement>(".bar")!,
   toolbarToggle: document.querySelector<HTMLButtonElement>("#toolbar-toggle")!,
   toolbarControls: document.querySelector<HTMLElement>("#toolbar-controls")!,
@@ -27,6 +28,8 @@ let durationMs = 60_000;
 let endAt = 0;
 let running = false;
 let started = false;
+let configuredSeconds = 60;
+let configuredWarningThreshold = 15;
 let warningThreshold = 15;
 let warningTriggered = false;
 type TimerZone = "top" | "left" | "right";
@@ -114,7 +117,7 @@ function renderTimer(): void {
   const total = Math.ceil(remainingMs / 1000);
   const display = formatSeconds(total);
   if (elements.time.textContent !== display) elements.time.textContent = display;
-  elements.play.textContent = running ? "\u275a\u275a" : "\u25b6";
+  elements.play.classList.toggle("is-running", running);
   elements.play.setAttribute("aria-label", running ? "Pause timer" : "Play timer");
   elements.restart.hidden = running;
   const elapsed = durationMs === 0
@@ -151,7 +154,8 @@ function renderTimer(): void {
 
 function restartTimer(): void {
   const seconds = selectedValue(elements.seconds, true);
-  if (seconds === null) return;
+  if (seconds === null || !applySetting(elements.seconds, seconds)) return;
+  warningThreshold = configuredWarningThreshold;
   durationMs = seconds * 1000;
   remainingMs = durationMs;
   endAt = Date.now() + remainingMs;
@@ -223,16 +227,25 @@ function adjustInput(input: HTMLInputElement, adjustment: number): number | null
     input.reportValidity();
     return null;
   }
-  input.value = formatSeconds(next);
+  if (!applySetting(input, next)) return null;
   return next;
 }
 
-function updateWarningThreshold(): void {
-  const value = selectedValue(elements.notify, true);
-  if (value === null) return;
-  warningThreshold = value;
-  warningTriggered = remainingMs > 0 && remainingMs <= value * 1000;
-  renderTimer();
+function applySetting(input: HTMLInputElement, value: number): boolean {
+  const isSeconds = input === elements.seconds;
+  if (isSeconds ? value < configuredWarningThreshold : value > configuredSeconds) {
+    input.value = formatSeconds(isSeconds ? configuredSeconds : configuredWarningThreshold);
+    elements.settingsError.textContent = "Notify At cannot exceed Seconds.";
+    return false;
+  }
+  elements.settingsError.textContent = "";
+  input.value = formatSeconds(value);
+  if (isSeconds) {
+    configuredSeconds = value;
+    return true;
+  }
+  configuredWarningThreshold = value;
+  return true;
 }
 
 function isDiceRoll(prediction: VoicePrediction): boolean {
@@ -312,8 +325,16 @@ async function toggleDice(): Promise<void> {
 for (const input of [elements.seconds, elements.notify]) {
   input.addEventListener("input", () => input.setCustomValidity(""));
 }
-elements.seconds.addEventListener("change", () => selectedValue(elements.seconds, true));
-elements.notify.addEventListener("change", updateWarningThreshold);
+elements.notify.addEventListener("input", () => {
+  const value = selectedValue(elements.notify, true);
+  if (value !== null) applySetting(elements.notify, value);
+});
+for (const input of [elements.seconds, elements.notify]) {
+  input.addEventListener("change", () => {
+    const value = selectedValue(input, true);
+    if (value !== null) applySetting(input, value);
+  });
+}
 
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-seconds]"))) {
   button.addEventListener("click", () => {
@@ -324,9 +345,7 @@ for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[d
 
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-notify]"))) {
   button.addEventListener("click", () => {
-    if (adjustInput(elements.notify, Number(button.dataset.notify)) !== null) {
-      updateWarningThreshold();
-    }
+    adjustInput(elements.notify, Number(button.dataset.notify));
   });
 }
 

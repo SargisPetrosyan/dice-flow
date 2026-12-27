@@ -110,6 +110,7 @@ function createApp(storage = new Map()) {
     "#timer-info": new Element(),
     "#info-close": new Element(),
     ".voice-status": new Element(),
+    ".settings-error": new Element(),
     ".bar": new Element(),
     "#toolbar-controls": new Element(),
     "#toolbar-toggle": new Element(),
@@ -275,10 +276,74 @@ test("notification adjustments are independent and control warning timing", () =
   assert.equal(app.tones, 2);
 });
 
+test("notification changes take effect on restart without affecting the active countdown", () => {
+  const app = createApp();
+  const notify = app.elements["#notify"];
+  const timer = app.elements[".timer"];
+  const play = app.elements[".status"];
+  play.dispatch("click");
+  app.advance(20);
+  notify.value = "45";
+  notify.dispatch("input");
+
+  assert.equal(app.elements[".time"].textContent, "40");
+  assert.equal(timer.classList.contains("warning"), false);
+  assert.equal(app.tones, 0);
+
+  app.adjust("notify", -5);
+  play.dispatch("click");
+  notify.value = "30";
+  notify.dispatch("change");
+  app.advance(5);
+  assert.equal(app.elements[".time"].textContent, "40");
+  play.dispatch("click");
+  app.advance(24);
+  assert.equal(app.elements[".time"].textContent, "16");
+  assert.equal(timer.classList.contains("warning"), false);
+  assert.equal(app.tones, 0);
+  app.advance(1);
+  assert.equal(timer.classList.contains("warning"), true);
+  assert.equal(app.tones, 1);
+
+  notify.value = "05";
+  notify.dispatch("change");
+  app.adjust("notify", 5);
+  assert.equal(timer.classList.contains("warning"), true);
+  app.advance(1);
+  assert.equal(app.tones, 1);
+
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.equal(timer.classList.contains("warning"), false);
+  app.advance(49);
+  assert.equal(app.elements[".time"].textContent, "11");
+  assert.equal(app.tones, 1);
+  app.advance(1);
+  assert.equal(app.elements[".time"].textContent, "10");
+  assert.equal(timer.classList.contains("warning"), true);
+  assert.equal(app.tones, 2);
+});
+
+test("pending notification setting governs validation independently of the active threshold", () => {
+  const app = createApp();
+  const notify = app.elements["#notify"];
+  const seconds = app.elements["#seconds"];
+  app.elements[".status"].dispatch("click");
+  notify.value = "10";
+  notify.dispatch("change");
+  seconds.value = "12";
+  seconds.dispatch("change");
+  assert.equal(seconds.value, "12");
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "12");
+  app.advance(2);
+  assert.equal(app.tones, 1);
+});
+
 test("decreases clamp to zero seconds without changing the other setting", () => {
   const app = createApp();
-  for (let i = 0; i < 5; i++) app.adjust("seconds", -15);
   app.adjust("notify", -15);
+  for (let i = 0; i < 5; i++) app.adjust("seconds", -15);
   assert.equal(app.elements["#seconds"].value, "00");
   assert.equal(app.elements["#notify"].value, "00");
   assert.equal(app.elements[".time"].textContent, "01:00");
@@ -308,11 +373,13 @@ test("play, pause, and restart controls follow the timer state", () => {
   assert.equal(restart.hidden, false);
   play.dispatch("click");
   assert.equal(play.attributes["aria-label"], "Pause timer");
+  assert.equal(play.classList.contains("is-running"), true);
   assert.equal(restart.hidden, true);
 
   app.advance(10);
   play.dispatch("click");
   assert.equal(play.attributes["aria-label"], "Play timer");
+  assert.equal(play.classList.contains("is-running"), false);
   assert.equal(restart.hidden, false);
   app.adjust("seconds", 15);
   restart.dispatch("click");
@@ -405,18 +472,60 @@ test("both settings format adjustments across the one-minute boundary", () => {
   app.adjust("seconds", -15);
   assert.equal(seconds.value, "50");
 
+  app.adjust("seconds", 15);
   notify.value = "55";
   notify.dispatch("change");
   app.adjust("notify", 5);
   assert.equal(notify.value, "01:00");
   app.adjust("notify", -5);
   assert.equal(notify.value, "55");
-  assert.equal(seconds.value, "50");
+  assert.equal(seconds.value, "01:05");
 
   notify.value = "10";
   notify.dispatch("change");
   app.adjust("notify", -5);
   assert.equal(notify.value, "05");
+});
+
+test("quick adjustments reject settings where notify exceeds seconds", () => {
+  const app = createApp();
+  const seconds = app.elements["#seconds"];
+  const notify = app.elements["#notify"];
+  app.adjust("notify", 15);
+  app.adjust("notify", 15);
+  app.adjust("notify", 15);
+  assert.equal(notify.value, "01:00");
+  app.adjust("notify", 5);
+  assert.equal(notify.value, "01:00");
+  assert.match(app.elements[".settings-error"].textContent, /cannot exceed/);
+  app.adjust("seconds", -5);
+  assert.equal(seconds.value, "01:00");
+  app.adjust("notify", -5);
+  app.adjust("seconds", -5);
+  assert.equal(seconds.value, "55");
+  assert.equal(notify.value, "55");
+  assert.equal(app.elements[".settings-error"].textContent, "");
+});
+
+test("manual out-of-range changes are rejected without affecting a running timer", () => {
+  const app = createApp();
+  const seconds = app.elements["#seconds"];
+  const notify = app.elements["#notify"];
+  app.elements[".status"].dispatch("click");
+  app.advance(10);
+  notify.value = "1:01";
+  notify.dispatch("change");
+  assert.equal(notify.value, "15");
+  seconds.value = "14";
+  seconds.dispatch("change");
+  assert.equal(seconds.value, "01:00");
+  assert.equal(app.elements[".time"].textContent, "50");
+  app.advance(35);
+  assert.equal(app.elements[".time"].textContent, "15");
+  assert.equal(app.tones, 1);
+  notify.value = "1:00";
+  notify.dispatch("change");
+  assert.equal(notify.value, "01:00");
 });
 
 test("manual seconds and minutes:seconds settings control restart and notification", () => {
