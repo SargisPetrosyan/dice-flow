@@ -45,7 +45,12 @@ function createApp(storage = new Map()) {
           return this.values.has(name);
         },
       };
-      this.style = { setProperty() {} };
+      this.style = {
+        properties: {},
+        setProperty(name, value) {
+          this.properties[name] = value;
+        },
+      };
     }
 
     addEventListener(name, callback) {
@@ -434,6 +439,23 @@ test("countdown adjustments work while running and paused without changing setti
   app.restart();
   assert.equal(time.textContent, "01:00");
   assert.equal(app.intervalCount, 1);
+});
+
+test("timer progress follows countdown adjustments and keeps moving", () => {
+  const app = createApp();
+  const progress = () => Number.parseFloat(app.elements[".timer"].style.properties["--elapsed"]);
+
+  app.elements[".status"].dispatch("click");
+  app.advance(10);
+  assert.ok(Math.abs(progress() - (10 / 60) * 100) < 0.001);
+
+  app.doubleClick("right");
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.ok(Math.abs(progress() - (10 / 70) * 100) < 0.001);
+
+  const adjustedProgress = progress();
+  app.advance(1);
+  assert.ok(progress() > adjustedProgress);
 });
 
 test("subtracting clamps at zero and adding time can resume a stopped timer", () => {

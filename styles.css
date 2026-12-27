@@ -59,9 +59,11 @@ body {
   top: var(--elapsed, 0%);
   right: 0;
   left: 0;
-  height: 3px;
+  height: 2px;
   background: #fff;
+  box-shadow: 0 0 3px rgba(255, 255, 255, 0.9), 0 0 8px rgba(255, 255, 255, 0.6);
   content: "";
+  transition: top 100ms linear;
 }
 
 .time {

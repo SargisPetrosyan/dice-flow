@@ -184,11 +184,14 @@ function adjustRemaining(adjustment: number): boolean {
   const now = Date.now();
   const current = running ? Math.max(0, endAt - now) : remainingMs;
   const next = Math.max(0, current + adjustment * 1000);
-  if (!Number.isSafeInteger(now + next)) {
+  const elapsed = Math.max(0, durationMs - current);
+  const nextDuration = elapsed + next;
+  if (!Number.isSafeInteger(now + next) || !Number.isSafeInteger(nextDuration)) {
     showMessage("The remaining time is too large.", true);
     return false;
   }
   remainingMs = next;
+  durationMs = nextDuration;
   if (running) endAt = now + next;
   if (next > 0) started = true;
   renderTimer();
