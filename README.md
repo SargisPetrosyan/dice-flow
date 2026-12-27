@@ -22,7 +22,7 @@ HTTPS.
 2. Roll the dice near the microphone. Only a confident `Dice roll` prediction
    restarts the timer; `Background Noise` and `hand dice sound` are ignored.
 3. Click the dice button again to stop listening. Click the sound button to
-   toggle the warning tone.
+   turn the warning tone on or off; the preference is saved in the browser.
 
 Use Play to start or resume, Pause to pause, and Restart to start again from the
 configured duration. Restart is shown while the timer is stopped or paused.
@@ -30,10 +30,21 @@ Double-click or double-tap the top half of the timer to restart, or the
 bottom-left and bottom-right to subtract or add 10 seconds. When the timer has
 keyboard focus, the left and right arrow keys also adjust the countdown. The
 Seconds buttons adjust the duration used on the next start or restart without
-changing the current countdown. Notify At controls the
-warning time. The Seconds and Notify At fields accept whole seconds or
+changing the current countdown. For both Seconds and Notify At, the buttons
+are arranged as -5 and +5 above -15 and +15. Notify At controls the warning
+time. The Seconds and Notify At fields accept whole seconds or
 minutes:seconds, and display values of one minute or more as MM:SS.
+During the warning, the countdown briefly grows to twice its size and
+then shrinks with each displayed second. It may be clipped on smaller screens.
+Use the centered arrow above the toolbar to hide or show it.
 Select the information button for a quick guide to the controls.
+
+Run the mobile layout and touch tests with:
+
+```sh
+npx playwright install chromium webkit
+npm run test:mobile
+```
 
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,

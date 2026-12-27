@@ -6,10 +6,12 @@
     "build": "tsc && node scripts/copy-assets.js",
     "build:checker": "tsc -p checker/tsconfig.json",
     "build:all": "npm run build && npm run build:checker",
+    "test:mobile": "npm run build && node --test tests/mobile.test.cjs",
     "dev": "tsc --watch",
     "dev:checker": "tsc -p checker/tsconfig.json --watch"
   },
   "devDependencies": {
+    "playwright": "^1.66.1",
     "typescript": "^5.7.2"
   }
 }
