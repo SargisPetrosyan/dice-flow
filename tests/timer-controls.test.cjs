@@ -13,11 +13,12 @@ const script = ts.transpile(source, {
 });
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
-function createApp() {
+function createApp(storage = new Map()) {
   let now = 1_000_000;
   let interval;
   let intervalCount = 0;
   let tones = 0;
+  let vibrations = 0;
 
   class Element {
     constructor(value = "") {
@@ -28,8 +29,17 @@ function createApp() {
       this.classList = {
         values: new Set(),
         toggle(name, enabled) {
+          if (enabled === undefined) {
+            if (this.values.has(name)) {
+              this.values.delete(name);
+              return false;
+            }
+            this.values.add(name);
+            return true;
+          }
           if (enabled) this.values.add(name);
           else this.values.delete(name);
+          return enabled;
         },
         contains(name) {
           return this.values.has(name);
@@ -50,8 +60,8 @@ function createApp() {
       return { left: 0, top: 0, width: 320, height: 400 };
     }
 
-    animate() {
-      const animation = { cancelled: false, cancel() { this.cancelled = true; } };
+    animate(keyframes, options) {
+      const animation = { keyframes, options, cancelled: false, cancel() { this.cancelled = true; } };
       this.animations ??= [];
       this.animations.push(animation);
       return animation;
@@ -80,6 +90,10 @@ function createApp() {
     closest() {
       return null;
     }
+
+    querySelector() {
+      return this;
+    }
   }
 
   const elements = {
@@ -96,6 +110,9 @@ function createApp() {
     "#timer-info": new Element(),
     "#info-close": new Element(),
     ".voice-status": new Element(),
+    ".bar": new Element(),
+    "#toolbar-controls": new Element(),
+    "#toolbar-toggle": new Element(),
   };
   const buttons = { seconds: [], notify: [] };
   for (const [, type, amount] of html.matchAll(/data-(seconds|notify)="(-?\d+)"/g)) {
@@ -103,7 +120,6 @@ function createApp() {
     button.dataset[type] = amount;
     buttons[type].push(button);
   }
-
   class FakeDate extends Date {
     static now() {
       return now;
@@ -145,16 +161,26 @@ function createApp() {
     document: {
       querySelector: (selector) => elements[selector],
       querySelectorAll: (selector) =>
-        buttons[selector === "[data-seconds]" ? "seconds" : "notify"],
+        selector === "[data-seconds]"
+          ? buttons.seconds
+          : selector === "[data-notify]"
+            ? buttons.notify
+            : [],
     },
     window: {
       setInterval: (callback) => {
         interval = callback;
         intervalCount++;
       },
+      isSecureContext: true,
     },
     Element,
     AudioContext,
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
+    navigator: { vibrate: () => { vibrations++; } },
     Date: FakeDate,
     console,
   };
@@ -195,6 +221,9 @@ function createApp() {
     get tones() {
       return tones;
     },
+    get vibrations() {
+      return vibrations;
+    },
     get intervalCount() {
       return intervalCount;
     },
@@ -203,9 +232,8 @@ function createApp() {
 
 test("seconds adjustments persist through pause and restart", () => {
   const app = createApp();
-  for (const type of ["seconds", "notify"]) {
-    assert.deepEqual(app.buttons[type].map((button) => Number(button.dataset[type])), [5, 15, -5, -15]);
-  }
+  assert.deepEqual(app.buttons.seconds.map((button) => Number(button.dataset.seconds)), [-5, 5, -15, 15]);
+  assert.deepEqual(app.buttons.notify.map((button) => Number(button.dataset.notify)), [-5, 5, -15, 15]);
 
   app.adjust("seconds", 5);
   assert.equal(app.elements["#seconds"].value, "01:05");
@@ -247,15 +275,15 @@ test("notification adjustments are independent and control warning timing", () =
   assert.equal(app.tones, 2);
 });
 
-test("decreases clamp to one second without changing the other setting", () => {
+test("decreases clamp to zero seconds without changing the other setting", () => {
   const app = createApp();
   for (let i = 0; i < 5; i++) app.adjust("seconds", -15);
   app.adjust("notify", -15);
-  assert.equal(app.elements["#seconds"].value, "01");
-  assert.equal(app.elements["#notify"].value, "01");
+  assert.equal(app.elements["#seconds"].value, "00");
+  assert.equal(app.elements["#notify"].value, "00");
   assert.equal(app.elements[".time"].textContent, "01:00");
   app.restart();
-  assert.equal(app.elements[".time"].textContent, "01");
+  assert.equal(app.elements[".time"].textContent, "00");
 });
 
 test("changing duration does not end a running countdown", () => {
@@ -508,4 +536,82 @@ test("successive desktop double-clicks each adjust the timer", () => {
     }
   }
   assert.equal(app.elements[".time"].textContent, "40");
+});
+
+test("toolbar collapses and expands", () => {
+  const app = createApp();
+  const toolbar = app.elements[".bar"];
+  const toggle = app.elements["#toolbar-toggle"];
+
+  toggle.dispatch("click");
+  assert.equal(toolbar.classList.contains("toolbar-collapsed"), true);
+  assert.equal(toggle.attributes["aria-expanded"], "false");
+  assert.equal(app.elements["#toolbar-controls"].inert, true);
+  toggle.dispatch("click");
+  assert.equal(toolbar.classList.contains("toolbar-collapsed"), false);
+  assert.equal(toggle.attributes["aria-expanded"], "true");
+  assert.equal(app.elements["#toolbar-controls"].inert, false);
+
+});
+
+test("sound toggle persists and controls warning tones without vibration", () => {
+  const storage = new Map();
+  const app = createApp(storage);
+  const sound = app.elements["#sound-toggle"];
+  assert.equal(sound.attributes["aria-pressed"], "true");
+  sound.dispatch("click");
+  assert.equal(sound.attributes["aria-label"], "Sound off");
+  assert.equal(storage.get("dice-flow-notification-mode"), "off");
+  app.elements[".status"].dispatch("click");
+  app.advance(45);
+  assert.equal(app.tones, 0);
+  assert.equal(app.vibrations, 0);
+  const reloaded = createApp(storage);
+  assert.equal(reloaded.elements["#sound-toggle"].attributes["aria-pressed"], "false");
+  sound.dispatch("click");
+  assert.equal(sound.attributes["aria-label"], "Sound on");
+  assert.equal(storage.get("dice-flow-notification-mode"), "sound");
+  app.restart();
+  app.advance(45);
+  assert.equal(app.tones, 1);
+  assert.equal(app.vibrations, 0);
+});
+
+test("legacy notification preferences retain their sound setting", () => {
+  for (const [mode, enabled] of [
+    ["off", false],
+    ["sound", true],
+    ["vibration", false],
+    ["sound-vibration", true],
+  ]) {
+    const app = createApp(new Map([["dice-flow-notification-mode", mode]]));
+    assert.equal(app.elements["#sound-toggle"].attributes["aria-pressed"], String(enabled));
+    app.elements[".status"].dispatch("click");
+    app.advance(45);
+    assert.equal(app.tones, enabled ? 1 : 0);
+    assert.equal(app.vibrations, 0);
+  }
+});
+
+test("warning animation follows displayed seconds and stops on pause or finish", () => {
+  const app = createApp();
+  const time = app.elements[".time"];
+  app.elements[".status"].dispatch("click");
+  app.advance(45);
+  assert.equal(time.textContent, "15");
+  assert.equal(time.animations.length, 1);
+  assert.equal(time.animations[0].options.duration, 1000);
+  app.advance(0.5);
+  assert.equal(time.animations.length, 1);
+  app.advance(0.5);
+  assert.equal(time.textContent, "14");
+  assert.equal(time.animations.length, 2);
+  assert.equal(time.animations[0].cancelled, true);
+  app.elements[".status"].dispatch("click");
+  assert.equal(time.animations[1].cancelled, true);
+  app.elements[".status"].dispatch("click");
+  assert.equal(time.animations.length, 3);
+  app.advance(14);
+  assert.equal(time.textContent, "00");
+  assert.equal(time.animations[2].cancelled, true);
 });

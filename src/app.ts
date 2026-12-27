@@ -14,6 +14,9 @@ const elements = {
   infoDialog: document.querySelector<HTMLDialogElement>("#timer-info")!,
   infoClose: document.querySelector<HTMLButtonElement>("#info-close")!,
   message: document.querySelector<HTMLElement>(".voice-status")!,
+  bar: document.querySelector<HTMLElement>(".bar")!,
+  toolbarToggle: document.querySelector<HTMLButtonElement>("#toolbar-toggle")!,
+  toolbarControls: document.querySelector<HTMLElement>("#toolbar-controls")!,
 };
 
 const voice = new VoiceRecognizer();
@@ -31,6 +34,8 @@ let lastTouchAt: number | null = null;
 let lastTap: { zone: TimerZone; time: number; x: number; y: number } | null = null;
 let firstMouseZone: TimerZone | null = null;
 let feedbackAnimation: Animation | null = null;
+let warningAnimation: Animation | null = null;
+let animatedSecond: number | null = null;
 
 function showMessage(message: string, isError = false): void {
   elements.message.textContent = message;
@@ -44,19 +49,24 @@ function formatSeconds(total: number): string {
     : seconds;
 }
 
-function selectedValue(input: HTMLInputElement): number | null {
+function selectedValue(input: HTMLInputElement, allowZero = false): number | null {
   const match = /^(\d+)(?::([0-5]\d))?$/.exec(input.value.trim());
   const value = match
     ? match[2] === undefined
       ? Number(match[1])
       : Number(match[1]) * 60 + Number(match[2])
     : NaN;
+  const minimum = allowZero ? 0 : 1;
   const valid =
     Number.isSafeInteger(value) &&
-    value >= 1 &&
+    value >= minimum &&
     Number.isSafeInteger(Date.now() + value * 1000);
   input.setCustomValidity(
-    valid ? "" : "Enter a positive time in seconds or minutes:seconds.",
+    valid
+      ? ""
+      : allowZero
+        ? "Enter zero or a positive time in seconds or minutes:seconds."
+        : "Enter a positive time in seconds or minutes:seconds.",
   );
   if (!input.reportValidity()) return null;
   input.value = formatSeconds(value);
@@ -67,7 +77,14 @@ function playWarningTone(): void {
   if (!soundEnabled) return;
 
   try {
-    const context = new AudioContext();
+    const AudioContextClass =
+      window.AudioContext ??
+      (window as typeof window & {
+        webkitAudioContext?: typeof AudioContext;
+      }).webkitAudioContext ??
+      (typeof AudioContext !== "undefined" ? AudioContext : undefined);
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.type = "sine";
@@ -100,10 +117,31 @@ function renderTimer(): void {
   elements.play.textContent = running ? "\u275a\u275a" : "\u25b6";
   elements.play.setAttribute("aria-label", running ? "Pause timer" : "Play timer");
   elements.restart.hidden = running;
-  const elapsed = Math.max(0, Math.min(1, 1 - remainingMs / durationMs));
+  const elapsed = durationMs === 0
+    ? 0
+    : Math.max(0, Math.min(1, 1 - remainingMs / durationMs));
   elements.stage.style.setProperty("--elapsed", `${elapsed * 100}%`);
   const warning = total > 0 && total <= warningThreshold;
   elements.stage.classList.toggle("warning", warning);
+  if (!running || !warning) {
+    warningAnimation?.cancel();
+    warningAnimation = null;
+    animatedSecond = null;
+  } else if (animatedSecond !== total) {
+    warningAnimation?.cancel();
+    animatedSecond = total;
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      const currentSecondMs = remainingMs - (total - 1) * 1000;
+      warningAnimation = elements.time.animate(
+        [
+          { transform: "scale(1)", offset: 0 },
+          { transform: "scale(2)", offset: 0.15 },
+          { transform: "scale(1)", offset: 1 },
+        ],
+        { duration: currentSecondMs, easing: "linear" },
+      );
+    }
+  }
   if (running && warning && !warningTriggered) {
     warningTriggered = true;
     playWarningTone();
@@ -112,13 +150,13 @@ function renderTimer(): void {
 }
 
 function restartTimer(): void {
-  const seconds = selectedValue(elements.seconds);
+  const seconds = selectedValue(elements.seconds, true);
   if (seconds === null) return;
   durationMs = seconds * 1000;
   remainingMs = durationMs;
   endAt = Date.now() + remainingMs;
   started = true;
-  running = true;
+  running = seconds > 0;
   warningTriggered = false;
   renderTimer();
 }
@@ -176,9 +214,10 @@ function activateZone(zone: TimerZone): void {
 }
 
 function adjustInput(input: HTMLInputElement, adjustment: number): number | null {
-  const current = selectedValue(input);
+  const allowZero = input === elements.seconds || input === elements.notify;
+  const current = selectedValue(input, allowZero);
   if (current === null) return null;
-  const next = Math.max(1, current + adjustment);
+  const next = Math.max(0, current + adjustment);
   if (!Number.isSafeInteger(Date.now() + next * 1000)) {
     input.setCustomValidity("The seconds value is too large.");
     input.reportValidity();
@@ -189,7 +228,7 @@ function adjustInput(input: HTMLInputElement, adjustment: number): number | null
 }
 
 function updateWarningThreshold(): void {
-  const value = selectedValue(elements.notify);
+  const value = selectedValue(elements.notify, true);
   if (value === null) return;
   warningThreshold = value;
   warningTriggered = remainingMs > 0 && remainingMs <= value * 1000;
@@ -225,8 +264,27 @@ async function toggleDice(): Promise<void> {
       elements.dice.setAttribute("aria-label", "Dice recognition off");
       showMessage("Dice ready. Microphone off.");
     } else {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== "function"
+      ) {
+        throw new Error(
+          "Microphone access is unavailable. Use a secure HTTPS or localhost link in Chrome or Safari.",
+        );
+      }
+      if (
+        typeof window !== "undefined" &&
+        window.isSecureContext === false
+      ) {
+        throw new Error(
+          "Microphone access requires HTTPS or localhost.",
+        );
+      }
       if (!modelReady && !(await loadModel())) return;
       showMessage("Starting microphone...");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      for (const track of stream.getTracks()) track.stop();
       await voice.start(0.75, (prediction) => {
         if (isDiceRoll(prediction)) restartTimer();
       });
@@ -235,7 +293,17 @@ async function toggleDice(): Promise<void> {
       showMessage("Listening for dice rolls.");
     }
   } catch (error) {
-    showMessage(`Dice recognition error: ${String(error)}`, true);
+    const name =
+      typeof error === "object" && error && "name" in error
+        ? String((error as { name: unknown }).name)
+        : "";
+    if (name === "NotAllowedError" || name === "SecurityError") {
+      showMessage("Microphone permission denied. Allow microphone access in browser settings.", true);
+    } else if (name === "NotFoundError") {
+      showMessage("No microphone was found on this device.", true);
+    } else {
+      showMessage(`Dice recognition unavailable: ${String(error)}`, true);
+    }
   } finally {
     elements.dice.disabled = false;
   }
@@ -244,7 +312,7 @@ async function toggleDice(): Promise<void> {
 for (const input of [elements.seconds, elements.notify]) {
   input.addEventListener("input", () => input.setCustomValidity(""));
 }
-elements.seconds.addEventListener("change", () => selectedValue(elements.seconds));
+elements.seconds.addEventListener("change", () => selectedValue(elements.seconds, true));
 elements.notify.addEventListener("change", updateWarningThreshold);
 
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-seconds]"))) {
@@ -323,15 +391,50 @@ elements.stage.addEventListener("keydown", (event) => {
   }
 });
 
-elements.sound.addEventListener("click", () => {
-  soundEnabled = !soundEnabled;
+function renderSoundControl(): void {
   elements.sound.setAttribute("aria-pressed", String(soundEnabled));
   elements.sound.setAttribute("aria-label", soundEnabled ? "Sound on" : "Sound off");
+  const symbolElement = elements.sound.querySelector<HTMLElement>(".symbol");
+  if (symbolElement) symbolElement.textContent = soundEnabled ? "\uD83D\uDD0A" : "\uD83D\uDD07";
+}
+
+function initializeSound(): void {
+  try {
+    const stored = localStorage.getItem("dice-flow-notification-mode");
+    soundEnabled = stored !== "off" && stored !== "vibration";
+  } catch {
+    showMessage("Sound preference could not be loaded; sound is on.", true);
+  }
+  renderSoundControl();
+}
+
+elements.sound.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  renderSoundControl();
+  try {
+    localStorage.setItem("dice-flow-notification-mode", soundEnabled ? "sound" : "off");
+  } catch {
+    showMessage("Sound preference could not be saved.", true);
+  }
 });
+
+elements.toolbarToggle.addEventListener("click", () => {
+  const collapsed = elements.bar.classList.toggle("toolbar-collapsed");
+  elements.toolbarControls.inert = collapsed;
+  elements.toolbarToggle.setAttribute("aria-expanded", String(!collapsed));
+  elements.toolbarToggle.setAttribute(
+    "aria-label",
+    collapsed ? "Show timer toolbar" : "Hide timer toolbar",
+  );
+  elements.toolbarToggle.querySelector("span")!.textContent =
+    collapsed ? "\u25b2" : "\u25bc";
+});
+
 elements.dice.addEventListener("click", () => void toggleDice());
 elements.info.addEventListener("click", () => elements.infoDialog.showModal());
 elements.infoClose.addEventListener("click", () => elements.infoDialog.close());
 
+initializeSound();
 renderTimer();
 window.setInterval(() => {
   if (running) renderTimer();
