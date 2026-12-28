@@ -22,9 +22,11 @@ npm run build:all
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000` in a browser. The browser needs internet access to
-load the recognition libraries, and microphone access requires localhost or
-HTTPS.
+Open `http://localhost:8000` in a browser. The timer can be used while dice
+recognition resources download in the background. The browser needs internet
+access to load the recognition libraries, and microphone access requires
+localhost or HTTPS. Tap the dice button to see the download status; if loading
+fails, tap it to retry.
 
 1. Wait for **Dice ready**, then click the dice button and allow microphone
    access. The button turns green while it is listening.
@@ -53,6 +55,8 @@ At zero, the countdown pulses three times, unless reduced motion is enabled.
 When a warning is configured, it remains yellow at zero.
 Use the centered arrow above the toolbar to hide or show it.
 Select the information button for a quick guide to the controls.
+The information dialog shows the version from `package.json` at build time;
+it updates when a new version is built and deployed.
 
 Run the mobile layout and touch tests with:
 
@@ -61,8 +65,8 @@ npx playwright install chromium webkit
 npm run test:mobile
 ```
 
-CI runs on pushes to `development` and pull requests targeting `development`
-or `main`. It builds the deployable site and runs all timer and mobile browser
+CI runs on pushes and pull requests targeting `development` or `main`. It builds
+the deployable site and runs all timer and mobile browser
 tests in Chromium and WebKit. To run the same checks locally after installing
 those browsers, use:
 

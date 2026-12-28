@@ -33,7 +33,7 @@
         </div>
         <div class="tap-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
         <p class="settings-error" role="status" aria-live="polite"></p>
-        <p class="voice-status" role="status" aria-live="polite">Loading dice model...</p>
+        <p class="voice-status" role="status" aria-live="polite">Downloading dice recognition resources...</p>
     </main>
 
     <section class="bar" aria-label="Timer controls">
@@ -82,8 +82,7 @@
                         </button>
                         <button class="toggle dice-toggle" id="dice-toggle" type="button"
                             title="AI dice recognition in development. Microphone off."
-                            aria-label="AI dice recognition in development. Microphone off." aria-pressed="false"
-                            disabled>
+                            aria-label="AI dice recognition in development. Microphone off." aria-pressed="false">
                             <span class="dice-ai-label" aria-hidden="true">AI</span>
                             <span class="symbol dice-icon" aria-hidden="true">
                                 <span class="dice-cube">&#127922;</span>
@@ -123,12 +122,10 @@
         </ul>
         <p>The &minus;10 and +10 indicators briefly appear and fade, like YouTube. Arrow keys also adjust a focused
             timer.</p>
+        <p id="app-version" role="status">Version: loading...</p>
     </dialog>
 
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
-    <script
-        src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js"></script>
-    <script type="module" src="dist/app.js?v=timer-settings-18"></script>
+    <script type="module" src="dist/app.js?v=dice-background-19"></script>
 </body>
 
 </html>

@@ -12,6 +12,7 @@ test("deployment contains the built apps, sounds, and recognition model", async 
     "styles.css",
     "dist/app.js",
     "dist/audio.js",
+    "dist/version.json",
     "dist/AI_files/model.json",
     "dist/AI_files/metadata.json",
     "dist/AI_files/weights.bin",
