@@ -50,6 +50,15 @@ npx playwright install chromium webkit
 npm run test:mobile
 ```
 
+The `development` branch runs CI on pushes and pull requests. It builds both
+apps and runs all timer and mobile browser tests in Chromium and WebKit. To run
+the same checks locally after installing those browsers, use:
+
+```sh
+npm run build:all
+node --test tests/*.test.cjs
+```
+
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,
 replace the three files in `AI_files/` and rebuild.
