@@ -5,7 +5,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "..", process.env.DICE_FLOW_TEST_SITE === "1" ? "site" : ".");
 const mime = {
   ".css": "text/css",
   ".html": "text/html",

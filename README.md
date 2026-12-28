@@ -59,14 +59,20 @@ npx playwright install chromium webkit
 npm run test:mobile
 ```
 
-The `development` branch runs CI on pushes and pull requests. It builds both
-apps and runs all timer and mobile browser tests in Chromium and WebKit. To run
-the same checks locally after installing those browsers, use:
+CI runs on pushes to `development` and pull requests targeting `development`
+or `main`. It builds the deployable site and runs all timer and mobile browser
+tests in Chromium and WebKit. To run the same checks locally after installing
+those browsers, use:
 
 ```sh
-npm run build:all
-node --test tests/*.test.cjs
+npm run build:site
+DICE_FLOW_TEST_SITE=1 node --test tests/*.test.cjs
 ```
+
+For Netlify, connect this repository and select `main` as the production
+branch. The included `netlify.toml` builds and publishes the `site/` directory.
+The build recreates `site/`, so do not store source files there.
+Merging a pull request into `main` then triggers a production deploy.
 
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,
