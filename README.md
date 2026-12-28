@@ -1,7 +1,16 @@
 # Dice Flow
 
-A mobile-first countdown timer with a top-to-bottom elapsed/remaining wipe,
-adjustable duration and warning, optional web sound, and dice-roll recognition.
+Dice Flow is a browser-based board game timer that needs no login. Its toolbar
+lets you set the countdown and warning time, control sound alerts, and adjust
+the timer as you play. You can start, pause, restart, and adjust it manually.
+
+For dice games, enable dice recognition and allow microphone access once per
+session. Dice Flow listens for a dice roll and automatically restarts the
+timer, so you don't have to start it manually after every roll.
+
+**Privacy:** Dice recognition runs in your browser using the included model
+files; the app does not upload microphone audio. The recognition libraries are
+downloaded from a CDN, and the model files are loaded from the site.
 
 The original model/upload checker is kept in [`checker/`](./checker).
 
@@ -49,6 +58,21 @@ Run the mobile layout and touch tests with:
 npx playwright install chromium webkit
 npm run test:mobile
 ```
+
+CI runs on pushes to `development` and pull requests targeting `development`
+or `main`. It builds the deployable site and runs all timer and mobile browser
+tests in Chromium and WebKit. To run the same checks locally after installing
+those browsers, use:
+
+```sh
+npm run build:site
+DICE_FLOW_TEST_SITE=1 node --test tests/*.test.cjs
+```
+
+For Netlify, connect this repository and select `main` as the production
+branch. The included `netlify.toml` builds and publishes the `site/` directory.
+The build recreates `site/`, so do not store source files there.
+Merging a pull request into `main` then triggers a production deploy.
 
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,

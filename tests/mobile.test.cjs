@@ -5,7 +5,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "..", process.env.DICE_FLOW_TEST_SITE === "1" ? "site" : ".");
 const mime = {
   ".css": "text/css",
   ".html": "text/html",
@@ -25,8 +25,32 @@ test("mobile toolbar and warning animation", async (t) => {
     }
     try {
       const data = await readFile(file);
-      res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" });
-      res.end(data);
+      const headers = {
+        "Content-Type": mime[path.extname(file)] || "application/octet-stream",
+        "Accept-Ranges": "bytes",
+      };
+      const range = req.headers.range;
+      if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        const start = match && match[1] !== ""
+          ? Number(match[1])
+          : match && match[2] !== "" ? Math.max(0, data.length - Number(match[2])) : NaN;
+        const end = match && match[1] !== "" && match[2] !== ""
+          ? Math.min(Number(match[2]), data.length - 1)
+          : data.length - 1;
+        if (!Number.isSafeInteger(start) || start < 0 || start >= data.length || end < start) {
+          res.writeHead(416, { "Content-Range": `bytes */${data.length}` }).end();
+          return;
+        }
+        const body = data.subarray(start, end + 1);
+        res.writeHead(206, {
+          ...headers,
+          "Content-Range": `bytes ${start}-${end}/${data.length}`,
+          "Content-Length": body.length,
+        }).end(body);
+      } else {
+        res.writeHead(200, { ...headers, "Content-Length": data.length }).end(data);
+      }
     } catch (error) {
       if (error.code === "ENOENT") res.writeHead(404).end();
       else res.writeHead(500).end(String(error));
@@ -314,13 +338,13 @@ test("mobile toolbar and warning animation", async (t) => {
         await page.clock.install();
         await page.goto(url);
         for (const file of ["notify-sound.mp3", "end-sound.mp3"]) {
-          const duration = await page.evaluate((file) => new Promise((resolve, reject) => {
+          const readyState = await page.evaluate((file) => new Promise((resolve, reject) => {
             const audio = new Audio(`assets/${file}`);
-            audio.addEventListener("loadedmetadata", () => resolve(audio.duration), { once: true });
+            audio.addEventListener("canplay", () => resolve(audio.readyState), { once: true });
             audio.addEventListener("error", () => reject(new Error(`${file} failed to load`)), { once: true });
             audio.load();
           }), file);
-          assert.ok(duration > 0, `${file} has playable audio metadata`);
+          assert.ok(readyState >= 2, `${file} is ready to play`);
         }
         await page.locator(".status").tap();
         await page.clock.fastForward(45100);
