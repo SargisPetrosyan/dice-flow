@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { version } = require("../package.json");
 
 const root = path.join(__dirname, "..");
 const source = fs.readFileSync(path.join(root, "src/app.ts"), "utf8");
@@ -114,6 +115,7 @@ function createApp(storage = new Map()) {
     "#info-toggle": new Element(),
     "#timer-info": new Element(),
     "#info-close": new Element(),
+    "#app-version": new Element(),
     ".voice-status": new Element(),
     ".settings-error": new Element(),
     ".bar": new Element(),
@@ -149,6 +151,7 @@ function createApp(storage = new Map()) {
     exports: {},
     require() {
       return {
+        async loadRecognitionLibraries() {},
         VoiceRecognizer: class {
           async loadFromUrls() {}
         },
@@ -177,6 +180,7 @@ function createApp(storage = new Map()) {
       setItem: (key, value) => storage.set(key, value),
     },
     navigator: { vibrate: () => { vibrations++; } },
+    fetch: async () => ({ ok: true, json: async () => ({ version }) }),
     Date: FakeDate,
     console,
   };

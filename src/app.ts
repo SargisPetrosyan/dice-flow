@@ -1,4 +1,4 @@
-import { VoicePrediction, VoiceRecognizer } from "./audio.js";
+import { loadRecognitionLibraries, VoicePrediction, VoiceRecognizer } from "./audio.js";
 
 const elements = {
   stage: document.querySelector<HTMLElement>(".timer")!,
@@ -13,6 +13,7 @@ const elements = {
   info: document.querySelector<HTMLButtonElement>("#info-toggle")!,
   infoDialog: document.querySelector<HTMLDialogElement>("#timer-info")!,
   infoClose: document.querySelector<HTMLButtonElement>("#info-close")!,
+  version: document.querySelector<HTMLElement>("#app-version")!,
   message: document.querySelector<HTMLElement>(".voice-status")!,
   settingsError: document.querySelector<HTMLElement>(".settings-error")!,
   bar: document.querySelector<HTMLElement>(".bar")!,
@@ -24,6 +25,7 @@ const voice = new VoiceRecognizer();
 const notifySound = new Audio("assets/notify-sound.mp3");
 const endSound = new Audio("assets/end-sound.mp3");
 let modelReady = false;
+let modelLoading = false;
 let soundEnabled = true;
 let remainingMs = 60_000;
 let durationMs = 60_000;
@@ -46,6 +48,24 @@ let animatedSecond: number | null = null;
 function showMessage(message: string, isError = false): void {
   elements.message.textContent = message;
   elements.message.classList.toggle("error", isError);
+}
+
+async function loadVersion(): Promise<void> {
+  try {
+    const response = await fetch("dist/version.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data: unknown = await response.json();
+    if (
+      typeof data !== "object" || data === null ||
+      !("version" in data) || typeof data.version !== "string" || !data.version.trim()
+    ) {
+      throw new Error("Invalid version metadata.");
+    }
+    elements.version.textContent = `Version: ${data.version}`;
+  } catch (error) {
+    elements.version.textContent = "Version unavailable.";
+    console.error("Could not load the app version:", error);
+  }
 }
 
 function formatSeconds(total: number): string {
@@ -254,21 +274,29 @@ function isDiceRoll(prediction: VoicePrediction): boolean {
   return prediction.probability >= 0.75 && label === "dice roll";
 }
 
-async function loadModel(): Promise<boolean> {
+async function loadModel(): Promise<void> {
+  if (modelLoading || modelReady) return;
+  modelLoading = true;
+  showMessage("Downloading dice recognition resources...");
   try {
-    showMessage("Loading dice model...");
+    await loadRecognitionLibraries();
     await voice.loadFromUrls("dist/AI_files/model.json", "dist/AI_files/metadata.json");
     modelReady = true;
     showMessage("Dice ready. Microphone off.");
-    return true;
   } catch (error) {
     modelReady = false;
-    showMessage(`Dice model error: ${String(error)}. Tap dice to retry.`, true);
-    return false;
+    showMessage(`Dice recognition download failed: ${String(error)}. Tap dice to retry.`, true);
+  } finally {
+    modelLoading = false;
   }
 }
 
 async function toggleDice(): Promise<void> {
+  if (!modelReady) {
+    if (modelLoading) showMessage("Downloading dice recognition resources...");
+    else void loadModel();
+    return;
+  }
   elements.dice.disabled = true;
   try {
     if (voice.isListening()) {
@@ -299,7 +327,6 @@ async function toggleDice(): Promise<void> {
           "Microphone access requires HTTPS or localhost.",
         );
       }
-      if (!modelReady && !(await loadModel())) return;
       showMessage("Starting microphone...");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       for (const track of stream.getTracks()) track.stop();
@@ -463,9 +490,8 @@ elements.infoClose.addEventListener("click", () => elements.infoDialog.close());
 
 initializeSound();
 renderTimer();
+void loadVersion();
 window.setInterval(() => {
   if (running) renderTimer();
 }, 100);
-void loadModel().then(() => {
-  elements.dice.disabled = false;
-});
+void loadModel();

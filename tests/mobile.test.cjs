@@ -4,6 +4,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
+const { version: appVersion } = require("../package.json");
 
 const root = path.resolve(__dirname, "..", process.env.DICE_FLOW_TEST_SITE === "1" ? "site" : ".");
 const mime = {
@@ -14,6 +15,51 @@ const mime = {
   ".bin": "application/octet-stream",
   ".mp3": "audio/mpeg",
 };
+
+async function mockDiceResources(page, onTensorflow) {
+  await page.route("https://cdn.jsdelivr.net/**", async (route) => {
+    if (route.request().url().includes("@tensorflow/tfjs@")) {
+      await onTensorflow(route);
+    } else {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `window.speechCommands = {
+          create() {
+            return {
+              ensureModelLoaded: async () => {},
+              wordLabels: () => ["Dice roll"],
+              listen: async () => {},
+              stopListening: async () => {}
+            };
+          }
+        };`,
+      });
+    }
+  });
+  await page.route("**/dist/AI_files/**", async (route) => {
+    const url = route.request().url();
+    if (url.endsWith("model.json")) {
+      await route.fulfill({
+        json: { modelTopology: {}, weightsManifest: [{ paths: ["weights.bin"], weights: [] }] },
+      });
+    } else if (url.endsWith("metadata.json")) {
+      await route.fulfill({ json: { wordLabels: ["Dice roll"] } });
+    } else {
+      await route.fulfill({ body: Buffer.from([0]) });
+    }
+  });
+  await page.addInitScript(() => {
+    window.microphoneRequests = 0;
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        async getUserMedia() {
+          window.microphoneRequests++;
+          return { getTracks: () => [{ stop() {} }] };
+        },
+      },
+    });
+  });
+}
 
 test("mobile toolbar and warning animation", async (t) => {
   const server = http.createServer(async (req, res) => {
@@ -64,6 +110,86 @@ test("mobile toolbar and warning animation", async (t) => {
     await t.test(name, async (t) => {
       const browser = await engine.launch();
       t.after(() => browser.close());
+
+      await t.test("information displays the deployed version and reports loading errors", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        let versionRequests = 0;
+        await page.route("**/dist/version.json", (route) => {
+          versionRequests++;
+          return versionRequests === 1 ? route.fulfill({ status: 503 }) : route.continue();
+        });
+        await page.goto(url);
+        await page.locator("#info-toggle").click();
+        await page.waitForFunction(() => document.querySelector("#app-version").textContent === "Version unavailable.");
+        await page.locator("#info-close").click();
+        await page.locator(".status").click();
+        assert.equal(await page.locator(".status").getAttribute("aria-label"), "Pause timer");
+
+        await page.reload();
+        await page.locator("#info-toggle").click();
+        await page.waitForFunction(
+          (version) => document.querySelector("#app-version").textContent === `Version: ${version}`,
+          appVersion,
+        );
+      });
+
+      await t.test("timer works while dice resources download", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        let releaseDownload;
+        const downloadGate = new Promise((resolve) => { releaseDownload = resolve; });
+        t.after(() => releaseDownload());
+        let requests = 0;
+        await mockDiceResources(page, async (route) => {
+          requests++;
+          await downloadGate;
+          await route.fulfill({ contentType: "application/javascript", body: "" });
+        });
+
+        await page.goto(url, { waitUntil: "domcontentloaded" });
+        await page.locator(".status").click();
+        assert.equal(await page.locator(".status").getAttribute("aria-label"), "Pause timer");
+        await page.locator("#dice-toggle").click();
+        await page.locator("#dice-toggle").click();
+        assert.match(await page.locator(".voice-status").textContent(), /Downloading dice recognition/);
+        assert.equal(await page.evaluate(() => window.microphoneRequests), 0);
+        assert.equal(requests, 1);
+
+        releaseDownload();
+        await page.waitForFunction(() => document.querySelector(".voice-status").textContent.includes("Dice ready"));
+        assert.equal(await page.locator(".status").getAttribute("aria-label"), "Pause timer");
+        assert.equal(await page.evaluate(() => window.microphoneRequests), 0);
+        await page.locator("#dice-toggle").click();
+        await page.waitForFunction(() => document.querySelector("#dice-toggle").getAttribute("aria-pressed") === "true");
+        assert.equal(await page.evaluate(() => window.microphoneRequests), 1);
+        await page.locator("#dice-toggle").click();
+        await page.waitForFunction(() => document.querySelector("#dice-toggle").getAttribute("aria-pressed") === "false");
+      });
+
+      await t.test("failed dice downloads can be retried", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        let requests = 0;
+        await mockDiceResources(page, async (route) => {
+          requests++;
+          if (requests === 1) await route.abort();
+          else await route.fulfill({ contentType: "application/javascript", body: "" });
+        });
+
+        await page.goto(url, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => document.querySelector(".voice-status").textContent.includes("download failed"));
+        await page.locator(".status").click();
+        assert.equal(await page.locator(".status").getAttribute("aria-label"), "Pause timer");
+        await page.locator("#dice-toggle").click();
+        await page.waitForFunction(() => document.querySelector(".voice-status").textContent.includes("Dice ready"));
+        assert.equal(requests, 2);
+        assert.equal(await page.evaluate(() => window.microphoneRequests), 0);
+      });
 
       for (const viewport of [
         { width: 320, height: 640 },

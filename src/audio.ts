@@ -70,6 +70,35 @@ interface SpeechCommands {
 
 declare const speechCommands: SpeechCommands;
 
+let tensorflowLoaded = false;
+let speechCommandsLoaded = false;
+
+function loadScript(url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = url;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      reject(new Error(`Could not load recognition library: ${url}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+export async function loadRecognitionLibraries(): Promise<void> {
+  if (!tensorflowLoaded) {
+    await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js");
+    tensorflowLoaded = true;
+  }
+  if (!speechCommandsLoaded) {
+    await loadScript(
+      "https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.4.0/dist/speech-commands.min.js",
+    );
+    speechCommandsLoaded = true;
+  }
+}
+
 export interface VoicePrediction {
   label: string;
   probability: number;
