@@ -418,10 +418,11 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await notify.inputValue(), "15");
         await seconds.fill("10");
         await seconds.blur();
-        assert.equal(await seconds.inputValue(), "20");
-        await notify.fill("20");
+        assert.equal(await seconds.inputValue(), "10");
+        assert.equal(await notify.inputValue(), "10");
+        await notify.fill("10");
         await notify.blur();
-        assert.equal(await notify.inputValue(), "20");
+        assert.equal(await notify.inputValue(), "10");
         assert.equal(await page.locator(".settings-error").textContent(), "");
         await notify.fill("0");
         await notify.blur();

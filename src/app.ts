@@ -228,8 +228,8 @@ function adjustInput(input: HTMLInputElement, adjustment: number): number | null
 
 function applySetting(input: HTMLInputElement, value: number): boolean {
   const isSeconds = input === elements.seconds;
-  if (isSeconds ? value < configuredWarningThreshold : value > configuredSeconds) {
-    input.value = formatSeconds(isSeconds ? configuredSeconds : configuredWarningThreshold);
+  if (!isSeconds && value > configuredSeconds) {
+    input.value = formatSeconds(configuredWarningThreshold);
     elements.settingsError.textContent = "Notify At cannot exceed Seconds.";
     return false;
   }
@@ -237,6 +237,11 @@ function applySetting(input: HTMLInputElement, value: number): boolean {
   input.value = formatSeconds(value);
   if (isSeconds) {
     configuredSeconds = value;
+    if (configuredWarningThreshold > value) {
+      configuredWarningThreshold = value;
+      elements.notify.value = formatSeconds(value);
+      elements.notify.setCustomValidity("");
+    }
     return true;
   }
   configuredWarningThreshold = value;

@@ -508,7 +508,7 @@ test("both settings format adjustments across the one-minute boundary", () => {
   assert.equal(notify.value, "05");
 });
 
-test("quick adjustments reject settings where notify exceeds seconds", () => {
+test("quick adjustments keep notification within seconds", () => {
   const app = createApp();
   const seconds = app.elements["#seconds"];
   const notify = app.elements["#notify"];
@@ -520,15 +520,17 @@ test("quick adjustments reject settings where notify exceeds seconds", () => {
   assert.equal(notify.value, "01:00");
   assert.match(app.elements[".settings-error"].textContent, /cannot exceed/);
   app.adjust("seconds", -5);
-  assert.equal(seconds.value, "01:00");
-  app.adjust("notify", -5);
-  app.adjust("seconds", -5);
   assert.equal(seconds.value, "55");
   assert.equal(notify.value, "55");
   assert.equal(app.elements[".settings-error"].textContent, "");
+  app.adjust("notify", -5);
+  app.adjust("seconds", -5);
+  assert.equal(seconds.value, "50");
+  assert.equal(notify.value, "50");
+  assert.equal(app.elements[".settings-error"].textContent, "");
 });
 
-test("manual out-of-range changes are rejected without affecting a running timer", () => {
+test("manual settings enforce the limit without affecting a running timer", () => {
   const app = createApp();
   const seconds = app.elements["#seconds"];
   const notify = app.elements["#notify"];
@@ -539,14 +541,18 @@ test("manual out-of-range changes are rejected without affecting a running timer
   assert.equal(notify.value, "15");
   seconds.value = "14";
   seconds.dispatch("change");
-  assert.equal(seconds.value, "01:00");
+  assert.equal(seconds.value, "14");
+  assert.equal(notify.value, "14");
   assert.equal(app.elements[".time"].textContent, "50");
   app.advance(35);
   assert.equal(app.elements[".time"].textContent, "15");
   assert.equal(app.tones, 1);
-  notify.value = "1:00";
+  notify.value = "14";
   notify.dispatch("change");
-  assert.equal(notify.value, "01:00");
+  assert.equal(notify.value, "14");
+  app.restart();
+  assert.equal(app.elements[".time"].textContent, "14");
+  assert.equal(app.tones, 2);
 });
 
 test("manual seconds and minutes:seconds settings control restart and notification", () => {

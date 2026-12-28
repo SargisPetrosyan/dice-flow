@@ -45,7 +45,8 @@ are arranged as -5 and +5 above -15 and +15. Notify At controls the warning
 time for the next start or restart; changing it does not affect a countdown
 already in progress, including when paused. The Seconds and Notify At fields accept whole seconds or
 minutes:seconds, and display values of one minute or more as MM:SS. Notify At
-cannot exceed Seconds; lower Notify At before setting a shorter duration.
+cannot exceed Seconds. Lowering Seconds below Notify At automatically lowers
+Notify At to match.
 During the warning, the countdown briefly grows to twice its size and
 then shrinks with each displayed second. It may be clipped on smaller screens.
 At zero, the countdown pulses three times, unless reduced motion is enabled.
