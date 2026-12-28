@@ -504,11 +504,18 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.ok(result.later > 1 && result.later < result.peak);
         assert.equal(result.before, result.after);
         await page.waitForFunction(() => document.querySelector(".time").textContent === "02");
-        assert.equal(await page.locator(".time").evaluate(
-          (el) => el.getAnimations().length === 1 && el.getAnimations()[0] !== window.firstWarningAnimation,
-        ), true);
+        assert.equal(await page.locator(".time").evaluate((el) => {
+          const animations = el.getAnimations();
+          window.secondWarningAnimation = animations[0];
+          return animations.length === 1 && animations[0] !== window.firstWarningAnimation;
+        }), true);
         await page.waitForFunction(() => document.querySelector(".time").textContent === "00");
-        assert.equal(await page.locator(".time").evaluate((el) => el.getAnimations().length), 0);
+        assert.equal(await page.locator(".time").evaluate((el) => {
+          const animations = el.getAnimations();
+          return window.secondWarningAnimation.playState === "idle" &&
+            !animations.includes(window.secondWarningAnimation) &&
+            animations.some((animation) => animation.animationName === "finished-pulse");
+        }), true);
         assert.equal(await page.locator(".time").evaluate((el) => getComputedStyle(el).color), "rgb(253, 224, 71)");
       });
 
