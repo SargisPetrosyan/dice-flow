@@ -79,6 +79,24 @@ test("mobile toolbar and warning animation", async (t) => {
           await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
           await page.goto(url);
 
+          const diceToggle = page.locator("#dice-toggle");
+          assert.equal(await diceToggle.locator(".dice-ai-label").innerText(), "AI");
+          assert.equal(await diceToggle.locator(".dice-development-label").innerText(), "DEVELOPING");
+          assert.equal(
+            await diceToggle.getAttribute("aria-label"),
+            "AI dice recognition in development. Microphone off.",
+          );
+          const diceButtonBox = await diceToggle.boundingBox();
+          const diceAiBox = await diceToggle.locator(".dice-ai-label").boundingBox();
+          const diceIconBox = await diceToggle.locator(".dice-icon").boundingBox();
+          const diceLabelBox = await diceToggle.locator(".dice-development-label").boundingBox();
+          assert.ok(diceAiBox.y + diceAiBox.height <= diceIconBox.y);
+          assert.ok(diceIconBox.y + diceIconBox.height <= diceLabelBox.y);
+          for (const box of [diceAiBox, diceIconBox, diceLabelBox]) {
+            assert.ok(box.x >= diceButtonBox.x && box.x + box.width <= diceButtonBox.x + diceButtonBox.width);
+            assert.ok(box.y >= diceButtonBox.y && box.y + box.height <= diceButtonBox.y + diceButtonBox.height);
+          }
+
           const toggle = page.locator("#toolbar-toggle");
           const bar = page.locator(".bar");
           const appearance = await toggle.evaluate((element) => {
@@ -390,8 +408,18 @@ test("mobile toolbar and warning animation", async (t) => {
         for (const [actual, expected] of pulse.scales.map((scale, index) => [scale, [1, 2, 1, 2, 2][index]])) {
           assert.ok(Math.abs(actual - expected) < 0.01);
         }
+        const diceToggle = page.locator("#dice-toggle");
+        await diceToggle.evaluate((element) => element.setAttribute("aria-pressed", "true"));
+        assert.equal(
+          await page.locator(".dice-cube").evaluate((element) => getComputedStyle(element).animationName),
+          "dice-roll",
+        );
         await page.emulateMedia({ reducedMotion: "reduce" });
         assert.equal(await page.locator(".time").evaluate((element) => element.getAnimations().length), 0);
+        assert.equal(
+          await page.locator(".dice-cube").evaluate((element) => getComputedStyle(element).animationName),
+          "none",
+        );
         await page.locator(".restart").tap();
         assert.equal(await page.locator(".timer").evaluate((element) => element.classList.contains("finished")), false);
       });

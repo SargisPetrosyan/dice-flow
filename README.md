@@ -4,9 +4,9 @@ Dice Flow is a browser-based board game timer that needs no login. Its toolbar
 lets you set the countdown and warning time, control sound alerts, and adjust
 the timer as you play. You can start, pause, restart, and adjust it manually.
 
-For dice games, enable dice recognition and allow microphone access once per
-session. Dice Flow listens for a dice roll and automatically restarts the
-timer, so you don't have to start it manually after every roll.
+For dice games, enable AI dice recognition and allow microphone access once per
+session. This feature is in development and may not detect every roll. When a
+roll is recognized, Dice Flow automatically restarts the timer.
 
 **Privacy:** Dice recognition runs in your browser using the included model
 files; the app does not upload microphone audio. The recognition libraries are
