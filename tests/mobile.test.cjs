@@ -357,6 +357,45 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await page.evaluate(() => window.timerSoundPlays.length), 2);
       });
 
+      await t.test("finished timer pulses repeatedly and respects reduced motion", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.clock.install();
+        await page.goto(url);
+        await page.locator("#notify").fill("0");
+        await page.locator("#seconds").fill("1");
+        await page.locator("#seconds").dispatchEvent("change");
+        await page.locator(".restart").tap();
+        await page.clock.fastForward(1100);
+        assert.equal(await page.locator(".time").textContent(), "00");
+        const pulse = await page.locator(".time").evaluate((element) => {
+          const animation = element.getAnimations()[0];
+          if (!animation) return null;
+          animation.pause();
+          const scales = [0, 150, 1000, 1150, 2150].map((time) => {
+            animation.currentTime = time;
+            return new DOMMatrix(getComputedStyle(element).transform).a;
+          });
+          return { iterations: animation.effect.getTiming().iterations, scales };
+        });
+        assert.ok(pulse, "finished timer has a pulse animation");
+        assert.equal(pulse.iterations, 3);
+        for (const [actual, expected] of pulse.scales.map((scale, index) => [scale, [1, 2, 1, 2, 2][index]])) {
+          assert.ok(Math.abs(actual - expected) < 0.01);
+        }
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        assert.equal(await page.locator(".time").evaluate((element) => element.getAnimations().length), 0);
+        await page.locator(".restart").tap();
+        assert.equal(await page.locator(".timer").evaluate((element) => element.classList.contains("finished")), false);
+      });
+
       await t.test("notification cannot exceed the configured duration", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
@@ -379,10 +418,11 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await notify.inputValue(), "15");
         await seconds.fill("10");
         await seconds.blur();
-        assert.equal(await seconds.inputValue(), "20");
-        await notify.fill("20");
+        assert.equal(await seconds.inputValue(), "10");
+        assert.equal(await notify.inputValue(), "10");
+        await notify.fill("10");
         await notify.blur();
-        assert.equal(await notify.inputValue(), "20");
+        assert.equal(await notify.inputValue(), "10");
         assert.equal(await page.locator(".settings-error").textContent(), "");
         await notify.fill("0");
         await notify.blur();
@@ -464,11 +504,18 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.ok(result.later > 1 && result.later < result.peak);
         assert.equal(result.before, result.after);
         await page.waitForFunction(() => document.querySelector(".time").textContent === "02");
-        assert.equal(await page.locator(".time").evaluate(
-          (el) => el.getAnimations().length === 1 && el.getAnimations()[0] !== window.firstWarningAnimation,
-        ), true);
+        assert.equal(await page.locator(".time").evaluate((el) => {
+          const animations = el.getAnimations();
+          window.secondWarningAnimation = animations[0];
+          return animations.length === 1 && animations[0] !== window.firstWarningAnimation;
+        }), true);
         await page.waitForFunction(() => document.querySelector(".time").textContent === "00");
-        assert.equal(await page.locator(".time").evaluate((el) => el.getAnimations().length), 0);
+        assert.equal(await page.locator(".time").evaluate((el) => {
+          const animations = el.getAnimations();
+          return window.secondWarningAnimation.playState === "idle" &&
+            !animations.includes(window.secondWarningAnimation) &&
+            animations.some((animation) => animation.animationName === "finished-pulse");
+        }), true);
         assert.equal(await page.locator(".time").evaluate((el) => getComputedStyle(el).color), "rgb(253, 224, 71)");
       });
 

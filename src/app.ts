@@ -30,6 +30,7 @@ let durationMs = 60_000;
 let endAt = 0;
 let running = false;
 let started = false;
+let finished = false;
 let configuredSeconds = 60;
 let configuredWarningThreshold = 15;
 let warningThreshold = 15;
@@ -88,6 +89,7 @@ function playSound(sound: HTMLAudioElement, label: string): void {
 
 function finishTimer(): void {
   running = false;
+  finished = true;
   playSound(endSound, "End");
 }
 
@@ -110,6 +112,7 @@ function renderTimer(): void {
   const warning = total > 0 && total <= warningThreshold;
   const completedWarning = started && durationMs > 0 && total === 0 && warningThreshold > 0;
   elements.stage.classList.toggle("warning", warning || completedWarning);
+  elements.stage.classList.toggle("finished", finished);
   if (!running || !warning) {
     warningAnimation?.cancel();
     warningAnimation = null;
@@ -144,6 +147,7 @@ function restartTimer(): void {
   remainingMs = durationMs;
   endAt = Date.now() + remainingMs;
   started = true;
+  finished = false;
   running = seconds > 0;
   warningTriggered = false;
   renderTimer();
@@ -178,7 +182,10 @@ function adjustRemaining(adjustment: number): boolean {
   remainingMs = next;
   durationMs = nextDuration;
   if (running) endAt = now + next;
-  if (next > 0) started = true;
+  if (next > 0) {
+    started = true;
+    finished = false;
+  }
   renderTimer();
   return true;
 }
@@ -221,8 +228,8 @@ function adjustInput(input: HTMLInputElement, adjustment: number): number | null
 
 function applySetting(input: HTMLInputElement, value: number): boolean {
   const isSeconds = input === elements.seconds;
-  if (isSeconds ? value < configuredWarningThreshold : value > configuredSeconds) {
-    input.value = formatSeconds(isSeconds ? configuredSeconds : configuredWarningThreshold);
+  if (!isSeconds && value > configuredSeconds) {
+    input.value = formatSeconds(configuredWarningThreshold);
     elements.settingsError.textContent = "Notify At cannot exceed Seconds.";
     return false;
   }
@@ -230,6 +237,11 @@ function applySetting(input: HTMLInputElement, value: number): boolean {
   input.value = formatSeconds(value);
   if (isSeconds) {
     configuredSeconds = value;
+    if (configuredWarningThreshold > value) {
+      configuredWarningThreshold = value;
+      elements.notify.value = formatSeconds(value);
+      elements.notify.setCustomValidity("");
+    }
     return true;
   }
   configuredWarningThreshold = value;
