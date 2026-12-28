@@ -357,6 +357,45 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await page.evaluate(() => window.timerSoundPlays.length), 2);
       });
 
+      await t.test("finished timer pulses repeatedly and respects reduced motion", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.clock.install();
+        await page.goto(url);
+        await page.locator("#notify").fill("0");
+        await page.locator("#seconds").fill("1");
+        await page.locator("#seconds").dispatchEvent("change");
+        await page.locator(".restart").tap();
+        await page.clock.fastForward(1100);
+        assert.equal(await page.locator(".time").textContent(), "00");
+        const pulse = await page.locator(".time").evaluate((element) => {
+          const animation = element.getAnimations()[0];
+          if (!animation) return null;
+          animation.pause();
+          const scales = [0, 150, 1000, 1150, 2150].map((time) => {
+            animation.currentTime = time;
+            return new DOMMatrix(getComputedStyle(element).transform).a;
+          });
+          return { iterations: animation.effect.getTiming().iterations, scales };
+        });
+        assert.ok(pulse, "finished timer has a pulse animation");
+        assert.equal(pulse.iterations, 3);
+        for (const [actual, expected] of pulse.scales.map((scale, index) => [scale, [1, 2, 1, 2, 2][index]])) {
+          assert.ok(Math.abs(actual - expected) < 0.01);
+        }
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        assert.equal(await page.locator(".time").evaluate((element) => element.getAnimations().length), 0);
+        await page.locator(".restart").tap();
+        assert.equal(await page.locator(".timer").evaluate((element) => element.classList.contains("finished")), false);
+      });
+
       await t.test("notification cannot exceed the configured duration", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },

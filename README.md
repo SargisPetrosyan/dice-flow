@@ -48,7 +48,8 @@ minutes:seconds, and display values of one minute or more as MM:SS. Notify At
 cannot exceed Seconds; lower Notify At before setting a shorter duration.
 During the warning, the countdown briefly grows to twice its size and
 then shrinks with each displayed second. It may be clipped on smaller screens.
-When a warning is configured, the countdown remains yellow at zero.
+At zero, the countdown pulses three times, unless reduced motion is enabled.
+When a warning is configured, it remains yellow at zero.
 Use the centered arrow above the toolbar to hide or show it.
 Select the information button for a quick guide to the controls.
 

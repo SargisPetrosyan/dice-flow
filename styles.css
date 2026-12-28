@@ -89,6 +89,15 @@ body {
   color: #fde047;
 }
 
+.timer.finished .time {
+  animation: finished-pulse 1s linear 3;
+}
+
+@keyframes finished-pulse {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(2); }
+}
+
 .timer-actions {
   position: relative;
   z-index: 1;
@@ -228,6 +237,10 @@ body {
   .toolbar-viewport,
   .toolbar-body {
     transition: none;
+  }
+
+  .timer.finished .time {
+    animation: none;
   }
 }
 

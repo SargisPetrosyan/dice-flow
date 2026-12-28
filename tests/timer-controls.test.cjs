@@ -816,6 +816,11 @@ test("warning animation follows displayed seconds and stops on pause or finish",
   assert.equal(time.textContent, "00");
   assert.equal(time.animations[2].cancelled, true);
   assert.equal(app.elements[".timer"].classList.contains("warning"), true);
+  assert.equal(app.elements[".timer"].classList.contains("finished"), true);
+  app.doubleClick("right");
+  assert.equal(app.elements[".timer"].classList.contains("finished"), false);
+  app.restart();
+  assert.equal(app.elements[".timer"].classList.contains("finished"), false);
 });
 
 test("zero stays uncolored when the warning is disabled", () => {
@@ -827,5 +832,6 @@ test("zero stays uncolored when the warning is disabled", () => {
   app.advance(60);
   assert.equal(app.elements[".time"].textContent, "00");
   assert.equal(app.elements[".timer"].classList.contains("warning"), false);
+  assert.equal(app.elements[".timer"].classList.contains("finished"), true);
   assert.equal(app.notifySound.plays, 0);
 });
