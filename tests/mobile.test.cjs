@@ -25,7 +25,10 @@ test("mobile toolbar and warning animation", async (t) => {
     }
     try {
       const data = await readFile(file);
-      res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" });
+      res.writeHead(200, {
+        "Content-Type": mime[path.extname(file)] || "application/octet-stream",
+        "Content-Length": data.length,
+      });
       res.end(data);
     } catch (error) {
       if (error.code === "ENOENT") res.writeHead(404).end();
@@ -316,7 +319,11 @@ test("mobile toolbar and warning animation", async (t) => {
         for (const file of ["notify-sound.mp3", "end-sound.mp3"]) {
           const duration = await page.evaluate((file) => new Promise((resolve, reject) => {
             const audio = new Audio(`assets/${file}`);
-            audio.addEventListener("loadedmetadata", () => resolve(audio.duration), { once: true });
+            const checkDuration = () => {
+              if (Number.isFinite(audio.duration) && audio.duration > 0) resolve(audio.duration);
+            };
+            audio.addEventListener("loadedmetadata", checkDuration);
+            audio.addEventListener("durationchange", checkDuration);
             audio.addEventListener("error", () => reject(new Error(`${file} failed to load`)), { once: true });
             audio.load();
           }), file);
