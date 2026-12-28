@@ -274,7 +274,12 @@ async function toggleDice(): Promise<void> {
     if (voice.isListening()) {
       await voice.stop();
       elements.dice.setAttribute("aria-pressed", "false");
-      elements.dice.setAttribute("aria-label", "Dice recognition off");
+      elements.dice.setAttribute(
+        "aria-label",
+        "AI dice recognition in development. Microphone off.",
+      );
+      elements.dice.title =
+        "AI dice recognition in development. Microphone off.";
       showMessage("Dice ready. Microphone off.");
     } else {
       if (
@@ -302,7 +307,12 @@ async function toggleDice(): Promise<void> {
         if (isDiceRoll(prediction)) restartTimer();
       });
       elements.dice.setAttribute("aria-pressed", "true");
-      elements.dice.setAttribute("aria-label", "Dice recognition on");
+      elements.dice.setAttribute(
+        "aria-label",
+        "AI dice recognition in development. Microphone listening.",
+      );
+      elements.dice.title =
+        "AI dice recognition in development. Microphone listening.";
       showMessage("Listening for dice rolls.");
     }
   } catch (error) {

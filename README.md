@@ -4,9 +4,9 @@ Dice Flow is a browser-based board game timer that needs no login. Its toolbar
 lets you set the countdown and warning time, control sound alerts, and adjust
 the timer as you play. You can start, pause, restart, and adjust it manually.
 
-For dice games, enable dice recognition and allow microphone access once per
-session. Dice Flow listens for a dice roll and automatically restarts the
-timer, so you don't have to start it manually after every roll.
+For dice games, enable AI dice recognition and allow microphone access once per
+session. This feature is in development and may not detect every roll. When a
+roll is recognized, Dice Flow automatically restarts the timer.
 
 **Privacy:** Dice recognition runs in your browser using the included model
 files; the app does not upload microphone audio. The recognition libraries are
@@ -75,6 +75,19 @@ For Netlify, connect this repository and select `main` as the production
 branch. The included `netlify.toml` builds and publishes the `site/` directory.
 The build recreates `site/`, so do not store source files there.
 Merging a pull request into `main` then triggers a production deploy.
+
+## Versioning and releases
+
+Versions follow `MAJOR.MINOR.PATCH`: increment PATCH for backward-compatible
+bug fixes, MINOR for backward-compatible features, and MAJOR for breaking
+changes. For example, after `1.0.0`, a bug-fix release can be `1.0.1`, a
+feature release `1.1.0`, and a breaking release `2.0.0`.
+
+Before a release, update both package files with
+`npm version <version> --no-git-tag-version` and merge the change into `main`.
+After CI passes, create a GitHub release tagged `v<version>` at that commit.
+Use a suffix such as `1.0.0-rc.1` and mark the GitHub release as a
+prerelease for a release candidate; the stable release is `1.0.0`.
 
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,

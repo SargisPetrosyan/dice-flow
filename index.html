@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=timer-finished-17" />
+    <link rel="stylesheet" href="styles.css?v=dice-icon-19" />
 </head>
 
 <body>
@@ -80,9 +80,16 @@
                             aria-label="Sound on" aria-pressed="true">
                             <span class="symbol" aria-hidden="true">&#128266;</span>
                         </button>
-                        <button class="toggle" id="dice-toggle" type="button" title="Toggle dice recognition"
-                            aria-label="Dice recognition off" aria-pressed="false" disabled>
-                            <span class="symbol" aria-hidden="true">&#127922;</span>
+                        <button class="toggle dice-toggle" id="dice-toggle" type="button"
+                            title="AI dice recognition in development. Microphone off."
+                            aria-label="AI dice recognition in development. Microphone off." aria-pressed="false"
+                            disabled>
+                            <span class="dice-ai-label" aria-hidden="true">AI</span>
+                            <span class="symbol dice-icon" aria-hidden="true">
+                                <span class="dice-cube">&#127922;</span>
+                                <span class="dice-microphone">&#127908;<span class="dice-sound-waves">))</span></span>
+                            </span>
+                            <span class="dice-development-label" aria-hidden="true">DEVELOPING</span>
                         </button>
                         <button class="toggle" id="info-toggle" type="button" title="How to use the timer"
                             aria-label="Timer information" aria-haspopup="dialog">
@@ -105,6 +112,7 @@
             <strong>Sound</strong> toggles the warning and end sounds; <strong>Dice</strong> uses the microphone to
             restart on a roll.
         </p>
+        <p>AI dice recognition is in development and may not detect every roll.</p>
         <p>Notify At cannot exceed Seconds. Lowering Seconds below Notify At adjusts the warning to match.</p>
         <h3>Timer Controls</h3>
         <p>Double-tap or double-click the timer:</p>
