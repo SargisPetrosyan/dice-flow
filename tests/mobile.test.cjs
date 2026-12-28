@@ -12,6 +12,7 @@ const mime = {
   ".js": "text/javascript",
   ".json": "application/json",
   ".bin": "application/octet-stream",
+  ".mp3": "audio/mpeg",
 };
 
 test("mobile toolbar and warning animation", async (t) => {
@@ -56,12 +57,24 @@ test("mobile toolbar and warning animation", async (t) => {
 
           const toggle = page.locator("#toolbar-toggle");
           const bar = page.locator(".bar");
+          const appearance = await toggle.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return { background: style.backgroundColor, border: style.borderTopWidth, color: style.color };
+          });
+          assert.equal(appearance.background, "rgba(0, 0, 0, 0)");
+          assert.equal(appearance.border, "0px");
+          assert.equal(appearance.color, "rgb(255, 255, 255)");
+          assert.equal(await page.locator(".time").evaluate((element) => getComputedStyle(element).userSelect), "none");
           const expanded = await bar.boundingBox();
           const arrow = await toggle.boundingBox();
           assert.ok(Math.abs(arrow.x + arrow.width / 2 - viewport.width / 2) < 1);
-          assert.ok(Math.abs(arrow.y - expanded.y) < 2);
+          assert.ok(Math.abs(arrow.y + arrow.height - expanded.y) < 2, "toggle sits above the toolbar");
           assert.ok(arrow.height >= 44 && arrow.width >= 44);
           assert.ok(expanded.y + expanded.height <= viewport.height + 1);
+          const label = await page.locator('label[for="seconds"]').boundingBox();
+          assert.ok(label.y - expanded.y <= 12, "toolbar controls fill the space below the toggle");
+          const status = await page.locator(".voice-status").boundingBox();
+          assert.ok(status.y + status.height <= arrow.y, "status stays clear of the toggle");
 
           const controls = await page.locator(".toolbar-body button, .toolbar-body input").all();
           for (const control of controls) {
@@ -106,7 +119,10 @@ test("mobile toolbar and warning animation", async (t) => {
           await page.waitForTimeout(350);
           const collapsed = await bar.boundingBox();
           assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-          assert.ok(collapsed.height <= arrow.height + 2, `collapsed height: ${collapsed.height}`);
+          assert.ok(collapsed.height <= 2, `collapsed height: ${collapsed.height}`);
+          const collapsedArrow = await toggle.boundingBox();
+          assert.ok(Math.abs(collapsedArrow.y + collapsedArrow.height - collapsed.y) < 2);
+          assert.equal(await toggle.locator("svg").evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a), -1);
           assert.equal(await page.locator("#toolbar-controls").evaluate((el) => el.inert), true);
 
           await toggle.tap();
@@ -181,6 +197,18 @@ test("mobile toolbar and warning animation", async (t) => {
         }
         await assertCentered(play, page.locator(".play-icon"));
         await assertCentered(restart, restart.locator("svg"));
+        const tailGap = await restart.locator("svg").evaluate((svg) => {
+          const [curve, arrow] = svg.querySelectorAll("path");
+          const tail = curve.getPointAtLength(curve.getTotalLength());
+          const length = arrow.getTotalLength();
+          let closest = Infinity;
+          for (let i = 0; i <= 100; i++) {
+            const point = arrow.getPointAtLength(length * i / 100);
+            closest = Math.min(closest, Math.hypot(tail.x - point.x, tail.y - point.y));
+          }
+          return closest - Number(svg.getAttribute("stroke-width"));
+        });
+        assert.ok(tailGap >= 1, "reset arrow tail remains visibly separated from its head");
         await play.tap();
         assert.equal(await play.getAttribute("aria-label"), "Pause timer");
         await assertCentered(play, page.locator(".pause-icon path"));
@@ -190,6 +218,59 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await restart.isVisible(), true);
         await restart.tap();
         assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+      });
+
+      await t.test("progress boundary and line stay connected during adjustments", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.clock.install();
+        await page.goto(url);
+        await page.locator(".status").tap();
+        await page.clock.fastForward(20000);
+        await page.locator(".status").tap();
+        await page.clock.runFor(200);
+
+        const stage = page.locator(".timer");
+        const progress = page.locator(".timer-progress");
+        const bounds = await stage.boundingBox();
+        for (const [x, direction] of [[0.25, 1], [0.75, -1]]) {
+          const position = { x: bounds.width * x, y: bounds.height * 0.8 };
+          await stage.tap({ position });
+          await stage.tap({ position });
+          await page.clock.runFor(16);
+          const samples = await progress.evaluate((element) => {
+            const animation = element.getAnimations().find((item) => item.transitionProperty === "height");
+            if (!animation) return null;
+            animation.pause();
+            const samples = [0, 50, 100].map((time) => {
+              animation.currentTime = time;
+              return {
+                height: element.getBoundingClientRect().height,
+                lineTop: parseFloat(getComputedStyle(element, "::after").top),
+                lineHeight: parseFloat(getComputedStyle(element, "::after").height),
+              };
+            });
+            animation.finish();
+            return samples;
+          });
+          await page.clock.runFor(150);
+          assert.ok(samples, "adjustment animates the boundary");
+          const [before, middle, after] = samples;
+          for (const sample of samples) {
+            assert.ok(Math.abs(sample.height - sample.lineTop) < 0.1, "line meets the moving boundary");
+            assert.equal(sample.lineHeight, 1);
+          }
+          assert.ok(direction * (after.height - before.height) > 1, "boundary moves in the expected direction");
+          assert.ok(direction * (middle.height - before.height) > 0, "boundary moves during the transition");
+          assert.ok(direction * (after.height - middle.height) > 0, "transition has not finished halfway through");
+        }
       });
 
       await t.test("sound button toggles and restores the saved preference", async (t) => {
@@ -212,6 +293,44 @@ test("mobile toolbar and warning animation", async (t) => {
         await sound.tap();
         await page.reload();
         assert.equal(await sound.getAttribute("aria-label"), "Sound on");
+      });
+
+      await t.test("timer sounds load and play at the warning and end", { timeout: 15000 }, async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.addInitScript(() => {
+          window.timerSoundPlays = [];
+          HTMLMediaElement.prototype.play = function () {
+            window.timerSoundPlays.push(new URL(this.src).pathname);
+            return Promise.resolve();
+          };
+        });
+        await page.clock.install();
+        await page.goto(url);
+        for (const file of ["notify-sound.mp3", "end-sound.mp3"]) {
+          const duration = await page.evaluate((file) => new Promise((resolve, reject) => {
+            const audio = new Audio(`assets/${file}`);
+            audio.addEventListener("loadedmetadata", () => resolve(audio.duration), { once: true });
+            audio.addEventListener("error", () => reject(new Error(`${file} failed to load`)), { once: true });
+            audio.load();
+          }), file);
+          assert.ok(duration > 0, `${file} has playable audio metadata`);
+        }
+        await page.locator(".status").tap();
+        await page.clock.fastForward(45100);
+        assert.deepEqual(await page.evaluate(() => window.timerSoundPlays), ["/assets/notify-sound.mp3"]);
+        await page.clock.fastForward(15000);
+        assert.deepEqual(await page.evaluate(() => window.timerSoundPlays), [
+          "/assets/notify-sound.mp3", "/assets/end-sound.mp3",
+        ]);
+        await page.clock.fastForward(1000);
+        assert.equal(await page.evaluate(() => window.timerSoundPlays.length), 2);
       });
 
       await t.test("notification cannot exceed the configured duration", async (t) => {
@@ -326,6 +445,7 @@ test("mobile toolbar and warning animation", async (t) => {
         ), true);
         await page.waitForFunction(() => document.querySelector(".time").textContent === "00");
         assert.equal(await page.locator(".time").evaluate((el) => el.getAnimations().length), 0);
+        assert.equal(await page.locator(".time").evaluate((el) => getComputedStyle(el).color), "rgb(253, 224, 71)");
       });
 
       await t.test("reduced motion disables the warning pulse", async (t) => {

@@ -42,28 +42,33 @@ body {
   overflow: hidden;
   background: #16a34a;
   touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.timer::before {
+.timer-progress {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
   height: var(--elapsed, 0%);
   background: #dc2626;
-  content: "";
+  pointer-events: none;
+  transition: height 100ms linear;
 }
 
-.timer::after {
+.timer-progress::after {
   position: absolute;
-  top: var(--elapsed, 0%);
+  top: 100%;
   right: 0;
   left: 0;
-  height: 2px;
+  height: 1px;
   background: #fff;
-  box-shadow: 0 0 3px rgba(255, 255, 255, 0.9), 0 0 8px rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 0 3px rgba(255, 255, 255, 1),
+    0 0 8px rgba(255, 255, 255, 0.85),
+    0 0 16px rgba(255, 255, 255, 0.55);
   content: "";
-  transition: top 100ms linear;
 }
 
 .time {
@@ -76,6 +81,8 @@ body {
   font-variant-numeric: tabular-nums;
   text-align: center;
   text-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .timer.warning .time {
@@ -152,7 +159,7 @@ body {
   position: absolute;
   z-index: 1;
   right: 8px;
-  bottom: 8px;
+  bottom: 52px;
   left: 8px;
   margin: 0;
   text-align: center;
@@ -169,7 +176,7 @@ body {
   position: absolute;
   z-index: 1;
   right: 8px;
-  bottom: calc(16px + clamp(0.75rem, 3.3vw, 2.25rem));
+  bottom: calc(60px + clamp(0.75rem, 3.3vw, 2.25rem));
   left: 8px;
   margin: 0;
   background: #991b1b;
@@ -217,6 +224,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .timer-progress,
   .toolbar-viewport,
   .toolbar-body {
     transition: none;
@@ -224,14 +232,29 @@ body {
 }
 
 .toolbar-toggle {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-items: end;
   width: 56px;
   height: 44px;
-  margin: 0 auto;
-  border-radius: 16px;
-  background: #27272a;
+  padding: 0 0 1px;
+  border: 0;
+  background: transparent;
   touch-action: manipulation;
+  transform: translateX(-50%);
+}
+
+.toolbar-toggle svg {
+  display: block;
+  width: 36px;
+  height: 18px;
+}
+
+.toolbar-toggle[aria-expanded="false"] svg {
+  transform: rotate(180deg);
 }
 
 .control {

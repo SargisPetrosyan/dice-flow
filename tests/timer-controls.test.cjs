@@ -17,8 +17,8 @@ function createApp(storage = new Map()) {
   let now = 1_000_000;
   let interval;
   let intervalCount = 0;
-  let tones = 0;
   let vibrations = 0;
+  const sounds = [];
 
   class Element {
     constructor(value = "") {
@@ -132,26 +132,16 @@ function createApp(storage = new Map()) {
     }
   }
 
-  class AudioContext {
-    constructor() {
-      tones++;
+  class Audio {
+    constructor(src) {
+      this.src = src;
       this.currentTime = 0;
-      this.destination = {};
+      this.plays = 0;
+      sounds.push(this);
     }
-    createOscillator() {
-      return {
-        frequency: { setValueAtTime() {} },
-        connect() {},
-        start() {},
-        stop() {},
-        addEventListener() {},
-      };
-    }
-    createGain() {
-      return {
-        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-        connect() {},
-      };
+    play() {
+      this.plays++;
+      return this.error ? Promise.reject(this.error) : Promise.resolve();
     }
   }
 
@@ -181,7 +171,7 @@ function createApp(storage = new Map()) {
       isSecureContext: true,
     },
     Element,
-    AudioContext,
+    Audio,
     localStorage: {
       getItem: (key) => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
@@ -204,6 +194,9 @@ function createApp(storage = new Map()) {
       now += seconds * 1000;
       interval();
     },
+    elapse(seconds) {
+      now += seconds * 1000;
+    },
     doubleClick(zone) {
       const position = {
         top: { clientX: 160, clientY: 40 },
@@ -225,7 +218,13 @@ function createApp(storage = new Map()) {
       this.doubleClick("top");
     },
     get tones() {
-      return tones;
+      return this.notifySound.plays;
+    },
+    get notifySound() {
+      return sounds.find((sound) => sound.src === "assets/notify-sound.mp3");
+    },
+    get endSound() {
+      return sounds.find((sound) => sound.src === "assets/end-sound.mp3");
     },
     get vibrations() {
       return vibrations;
@@ -708,6 +707,77 @@ test("sound toggle persists and controls warning tones without vibration", () =>
   assert.equal(app.vibrations, 0);
 });
 
+test("notification sound plays at the warning threshold and rewinds on later warnings", () => {
+  const app = createApp();
+  assert.equal(app.notifySound.src, "assets/notify-sound.mp3");
+  app.elements[".status"].dispatch("click");
+  app.advance(44);
+  assert.equal(app.notifySound.plays, 0);
+  app.advance(1);
+  assert.equal(app.notifySound.plays, 1);
+  app.notifySound.currentTime = 1;
+  app.restart();
+  app.advance(45);
+  assert.equal(app.notifySound.plays, 2);
+  assert.equal(app.notifySound.currentTime, 0);
+});
+
+test("notification sound playback errors are reported", async () => {
+  const app = createApp();
+  app.notifySound.error = new Error("Playback blocked");
+  app.elements[".status"].dispatch("click");
+  app.advance(45);
+  await Promise.resolve();
+  assert.match(app.elements[".voice-status"].textContent, /Notification sound error:.*Playback blocked/);
+});
+
+test("end sound plays once per completed countdown and respects sound settings", () => {
+  const app = createApp();
+  assert.equal(app.endSound.src, "assets/end-sound.mp3");
+  app.elements[".status"].dispatch("click");
+  app.advance(59);
+  assert.equal(app.endSound.plays, 0);
+  app.advance(1);
+  assert.equal(app.endSound.plays, 1);
+  app.advance(5);
+  assert.equal(app.endSound.plays, 1);
+
+  app.endSound.currentTime = 3;
+  app.restart();
+  app.advance(60);
+  assert.equal(app.endSound.plays, 2);
+  assert.equal(app.endSound.currentTime, 0);
+
+  app.elements["#sound-toggle"].dispatch("click");
+  app.restart();
+  app.advance(60);
+  assert.equal(app.endSound.plays, 2);
+});
+
+test("end sound plays when a running timer reaches zero between ticks or by adjustment", () => {
+  const app = createApp();
+  app.elements[".status"].dispatch("click");
+  app.elapse(60);
+  app.elements[".status"].dispatch("click");
+  assert.equal(app.endSound.plays, 1);
+
+  app.restart();
+  app.advance(55);
+  app.doubleClick("left");
+  assert.equal(app.endSound.plays, 2);
+  app.doubleClick("left");
+  assert.equal(app.endSound.plays, 2);
+});
+
+test("end sound playback errors are reported", async () => {
+  const app = createApp();
+  app.endSound.error = new Error("Playback blocked");
+  app.elements[".status"].dispatch("click");
+  app.advance(60);
+  await Promise.resolve();
+  assert.match(app.elements[".voice-status"].textContent, /End sound error:.*Playback blocked/);
+});
+
 test("legacy notification preferences retain their sound setting", () => {
   for (const [mode, enabled] of [
     ["off", false],
@@ -745,4 +815,17 @@ test("warning animation follows displayed seconds and stops on pause or finish",
   app.advance(14);
   assert.equal(time.textContent, "00");
   assert.equal(time.animations[2].cancelled, true);
+  assert.equal(app.elements[".timer"].classList.contains("warning"), true);
+});
+
+test("zero stays uncolored when the warning is disabled", () => {
+  const app = createApp();
+  const notify = app.elements["#notify"];
+  notify.value = "0";
+  notify.dispatch("input");
+  app.restart();
+  app.advance(60);
+  assert.equal(app.elements[".time"].textContent, "00");
+  assert.equal(app.elements[".timer"].classList.contains("warning"), false);
+  assert.equal(app.notifySound.plays, 0);
 });

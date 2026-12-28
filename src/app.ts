@@ -21,6 +21,8 @@ const elements = {
 };
 
 const voice = new VoiceRecognizer();
+const notifySound = new Audio("assets/notify-sound.mp3");
+const endSound = new Audio("assets/end-sound.mp3");
 let modelReady = false;
 let soundEnabled = true;
 let remainingMs = 60_000;
@@ -76,42 +78,23 @@ function selectedValue(input: HTMLInputElement, allowZero = false): number | nul
   return value;
 }
 
-function playWarningTone(): void {
+function playSound(sound: HTMLAudioElement, label: string): void {
   if (!soundEnabled) return;
+  sound.currentTime = 0;
+  void sound.play().catch((error: unknown) => {
+    showMessage(`${label} sound error: ${String(error)}`, true);
+  });
+}
 
-  try {
-    const AudioContextClass =
-      window.AudioContext ??
-      (window as typeof window & {
-        webkitAudioContext?: typeof AudioContext;
-      }).webkitAudioContext ??
-      (typeof AudioContext !== "undefined" ? AudioContext : undefined);
-    if (!AudioContextClass) return;
-    const context = new AudioContextClass();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(740, context.currentTime);
-    gain.gain.setValueAtTime(0.18, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.35);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.35);
-    oscillator.addEventListener("ended", () => {
-      void context.close().catch((error: unknown) => {
-        showMessage(`Sound error: ${String(error)}`, true);
-      });
-    });
-  } catch (error) {
-    showMessage(`Sound error: ${String(error)}`, true);
-  }
+function finishTimer(): void {
+  running = false;
+  playSound(endSound, "End");
 }
 
 function renderTimer(): void {
   if (running) {
     remainingMs = Math.max(0, endAt - Date.now());
-    if (remainingMs === 0) running = false;
+    if (remainingMs === 0) finishTimer();
   }
 
   const total = Math.ceil(remainingMs / 1000);
@@ -125,7 +108,8 @@ function renderTimer(): void {
     : Math.max(0, Math.min(1, 1 - remainingMs / durationMs));
   elements.stage.style.setProperty("--elapsed", `${elapsed * 100}%`);
   const warning = total > 0 && total <= warningThreshold;
-  elements.stage.classList.toggle("warning", warning);
+  const completedWarning = started && durationMs > 0 && total === 0 && warningThreshold > 0;
+  elements.stage.classList.toggle("warning", warning || completedWarning);
   if (!running || !warning) {
     warningAnimation?.cancel();
     warningAnimation = null;
@@ -147,7 +131,7 @@ function renderTimer(): void {
   }
   if (running && warning && !warningTriggered) {
     warningTriggered = true;
-    playWarningTone();
+    playSound(notifySound, "Notification");
   }
   if (!warning) warningTriggered = false;
 }
@@ -168,7 +152,8 @@ function restartTimer(): void {
 function toggleTimer(): void {
   if (running) {
     remainingMs = Math.max(0, endAt - Date.now());
-    running = false;
+    if (remainingMs === 0) finishTimer();
+    else running = false;
   } else {
     if (!started || remainingMs === 0) {
       restartTimer();
@@ -448,8 +433,6 @@ elements.toolbarToggle.addEventListener("click", () => {
     "aria-label",
     collapsed ? "Show timer toolbar" : "Hide timer toolbar",
   );
-  elements.toolbarToggle.querySelector("span")!.textContent =
-    collapsed ? "\u25b2" : "\u25bc";
 });
 
 elements.dice.addEventListener("click", () => void toggleDice());

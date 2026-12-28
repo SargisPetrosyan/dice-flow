@@ -22,7 +22,8 @@ HTTPS.
 2. Roll the dice near the microphone. Only a confident `Dice roll` prediction
    restarts the timer; `Background Noise` and `hand dice sound` are ignored.
 3. Click the dice button again to stop listening. Click the sound button to
-   turn the warning tone on or off; the preference is saved in the browser.
+   turn the warning and timer end sounds on or off; the preference is saved in
+   the browser.
 
 Use Play to start or resume, Pause to pause, and Restart to start again from the
 configured duration. Restart is shown while the timer is stopped or paused.
@@ -38,6 +39,7 @@ minutes:seconds, and display values of one minute or more as MM:SS. Notify At
 cannot exceed Seconds; lower Notify At before setting a shorter duration.
 During the warning, the countdown briefly grows to twice its size and
 then shrinks with each displayed second. It may be clipped on smaller screens.
+When a warning is configured, the countdown remains yellow at zero.
 Use the centered arrow above the toolbar to hide or show it.
 Select the information button for a quick guide to the controls.
 
