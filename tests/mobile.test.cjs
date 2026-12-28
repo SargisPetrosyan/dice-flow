@@ -92,8 +92,11 @@ test("mobile toolbar and warning animation", async (t) => {
           const diceLabelBox = await diceToggle.locator(".dice-development-label").boundingBox();
           assert.ok(diceAiBox.y + diceAiBox.height <= diceIconBox.y);
           assert.ok(diceIconBox.y + diceIconBox.height <= diceLabelBox.y);
-          for (const box of [diceAiBox, diceIconBox, diceLabelBox]) {
-            assert.ok(box.x >= diceButtonBox.x && box.x + box.width <= diceButtonBox.x + diceButtonBox.width);
+          for (const [name, box] of [["AI", diceAiBox], ["icon", diceIconBox], ["label", diceLabelBox]]) {
+            assert.ok(
+              box.x >= diceButtonBox.x && box.x + box.width <= diceButtonBox.x + diceButtonBox.width,
+              `${name} must fit inside the dice button: ${JSON.stringify({ box, diceButtonBox })}`,
+            );
             assert.ok(box.y >= diceButtonBox.y && box.y + box.height <= diceButtonBox.y + diceButtonBox.height);
           }
 

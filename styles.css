@@ -388,7 +388,7 @@ button:disabled {
   padding: 2px;
 }
 
-.toggle .dice-icon {
+.toggle .symbol.dice-icon {
   display: flex;
   align-items: center;
   justify-content: center;
