@@ -76,6 +76,19 @@ branch. The included `netlify.toml` builds and publishes the `site/` directory.
 The build recreates `site/`, so do not store source files there.
 Merging a pull request into `main` then triggers a production deploy.
 
+## Versioning and releases
+
+Versions follow `MAJOR.MINOR.PATCH`: increment PATCH for backward-compatible
+bug fixes, MINOR for backward-compatible features, and MAJOR for breaking
+changes. For example, after `1.0.0`, a bug-fix release can be `1.0.1`, a
+feature release `1.1.0`, and a breaking release `2.0.0`.
+
+Before a release, update both package files with
+`npm version <version> --no-git-tag-version` and merge the change into `main`.
+After CI passes, create a GitHub release tagged `v<version>` at that commit.
+Use a suffix such as `1.0.0-rc.1` and mark the GitHub release as a
+prerelease for a release candidate; the stable release is `1.0.0`.
+
 The build copies every file from `AI_files/` into `dist/AI_files/`, and the
 timer loads the model from that build folder. To use a different model,
 replace the three files in `AI_files/` and rebuild.
