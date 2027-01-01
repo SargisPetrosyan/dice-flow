@@ -159,6 +159,9 @@ function createApp(storage = new Map(), reducedMotion = false) {
     "#toolbar-controls": new Element(),
     "#toolbar-toggle": new Element(),
   };
+  elements[".timer-actions"].getBoundingClientRect = () => ({
+    left: 0, top: 244, width: 128, height: 56, bottom: 300,
+  });
   const buttons = { seconds: [], notify: [] };
   for (const [, type, amount] of html.matchAll(/data-(seconds|notify)="(-?\d+)"/g)) {
     const button = new Element();
@@ -759,9 +762,9 @@ test("buttons and multitouch do not trigger timer-zone actions", () => {
   const button = app.elements[".status"];
   button.closest = () => button;
 
-  app.tap(155, 320);
+  app.tap(80, 320);
   assert.equal(app.elements[".time"].textContent, "50");
-  app.tap(165, 320);
+  app.tap(240, 320);
   assert.equal(app.elements[".time"].textContent, "01:00");
   app.tap(80, 320, { target: button });
   assert.equal(app.elements[".time"].textContent, "01:00");
@@ -769,8 +772,43 @@ test("buttons and multitouch do not trigger timer-zone actions", () => {
   assert.equal(app.elements[".time"].textContent, "01:00");
 
   app.advance(1);
-  stage.dispatch("click", { clientX: 155, clientY: 320, detail: 1 });
+  stage.dispatch("click", { clientX: 80, clientY: 320, detail: 1 });
   assert.equal(app.elements[".time"].textContent, "50");
+});
+
+test("the bottom center does not adjust the timer on touch or click", () => {
+  for (const input of ["touch", "click"]) {
+    const app = createApp();
+    const stage = app.elements[".timer"];
+    const press = (x) => input === "touch"
+      ? app.tap(x, 320)
+      : stage.dispatch("click", { clientX: x, clientY: 320, detail: 1 });
+
+    press(127);
+    assert.equal(app.elements[".time"].textContent, "50");
+    for (const x of [128, 155, 160, 165, 191]) press(x);
+    assert.equal(app.elements[".time"].textContent, "50");
+    press(192);
+    assert.equal(app.elements[".time"].textContent, "01:00");
+  }
+});
+
+test("skip areas start below the timer controls", () => {
+  for (const input of ["touch", "click"]) {
+    const app = createApp();
+    const stage = app.elements[".timer"];
+    const press = (x, y) => input === "touch"
+      ? app.tap(x, y)
+      : stage.dispatch("click", { clientX: x, clientY: y, detail: 1 });
+
+    press(80, 299);
+    press(240, 299);
+    assert.equal(app.elements[".time"].textContent, "01:00");
+    press(80, 300);
+    assert.equal(app.elements[".time"].textContent, "50");
+    press(240, 300);
+    assert.equal(app.elements[".time"].textContent, "01:00");
+  }
 });
 
 test("keyboard arrows adjust the focused timer", () => {

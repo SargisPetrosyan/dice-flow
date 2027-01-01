@@ -6,12 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=timer-feedback-37" />
+    <link rel="stylesheet" href="styles.css?v=timer-feedback-38" />
 </head>
 
 <body>
     <main class="timer" tabindex="0"
-        aria-label="Timer. Tap the top to restart, or tap the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
+        aria-label="Timer. Tap the top to restart, or tap the outer left or right below the controls to adjust by 10 seconds. Use arrow keys to adjust when focused.">
         <div class="timer-progress" aria-hidden="true"></div>
         <div class="top-restart-hint" aria-hidden="true">Tap to restart</div>
         <div class="skip-hint skip-hint-back" aria-hidden="true">
@@ -144,14 +144,15 @@
         <p>Tap the timer:</p>
         <ul>
             <li><strong>Reset:</strong> Tap the top section once to restart the timer.</li>
-            <li><strong>&minus;10:</strong> Tap the bottom-left to move backward by 10 seconds.</li>
-            <li><strong>+10:</strong> Tap the bottom-right to move forward by 10 seconds.</li>
+            <li><strong>&minus;10:</strong> Tap the outer left below the controls to move backward by 10 seconds.</li>
+            <li><strong>+10:</strong> Tap the outer right below the controls to move forward by 10 seconds.</li>
         </ul>
+        <p>The bottom center does not adjust the timer.</p>
         <p>Arrow keys also adjust a focused timer.</p>
         <p id="app-version" role="status">Version: loading...</p>
     </dialog>
 
-    <script type="module" src="dist/app.js?v=timer-feedback-37"></script>
+    <script type="module" src="dist/app.js?v=timer-feedback-39"></script>
 </body>
 
 </html>

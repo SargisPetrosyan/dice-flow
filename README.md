@@ -38,8 +38,10 @@ fails, tap it to retry.
 
 Use Play to start or resume, Pause to pause, and Restart to start again from the
 configured duration. Restart is shown while the timer is stopped or paused.
-Tap the top half of the timer once to restart, or tap the bottom-left and
-bottom-right to subtract or add 10 seconds. When the timer has
+Tap the top half of the timer once to restart, or tap the outer left and right
+below the controls to subtract or add 10 seconds. The area between the top
+half and the bottom of the controls, and the bottom center, do not adjust the
+timer. When the timer has
 keyboard focus, the left and right arrow keys also adjust the countdown. The
 Seconds buttons adjust the duration used on the next start or restart without
 changing the current countdown. For both Seconds and Notify At, the buttons

@@ -167,8 +167,8 @@ body {
 .timer-action {
     display: grid;
     place-items: center;
-    width: 56px;
-    height: 56px;
+    width: 64px;
+    height: 64px;
     padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.55);
     border-radius: 999px;
@@ -746,8 +746,8 @@ button:disabled {
     }
 
     .timer-action {
-        width: clamp(56px, 11vw, 100px);
-        height: clamp(56px, 11vw, 100px);
+        width: clamp(64px, 12vw, 108px);
+        height: clamp(64px, 12vw, 108px);
         font-size: clamp(1.5rem, 4vw, 3rem);
     }
 

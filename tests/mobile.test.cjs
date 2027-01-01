@@ -446,6 +446,9 @@ test("mobile toolbar and warning animation", async (t) => {
         }
         await assertCentered(play, page.locator(".play-icon"));
         await assertCentered(restart, restart.locator("svg"));
+        const playBox = await play.boundingBox();
+        const restartBox = await restart.boundingBox();
+        assert.ok(playBox.width >= 64 && restartBox.width >= 64);
         const tailGap = await restart.locator("svg").evaluate((svg) => {
           const [curve, arrow] = svg.querySelectorAll("path");
           const tail = curve.getPointAtLength(curve.getTotalLength());
@@ -467,6 +470,33 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await restart.isVisible(), true);
         await restart.tap();
         assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+      });
+
+      await t.test("skip touch areas start below the controls and exclude the center", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const playBox = await page.locator(".status").boundingBox();
+        const restartBox = await page.locator(".restart").boundingBox();
+        const timerBox = await page.locator(".timer").boundingBox();
+        const controlsBottom = Math.max(playBox.y + playBox.height, restartBox.y + restartBox.height);
+        assert.ok(controlsBottom > timerBox.y + timerBox.height / 2 && controlsBottom < timerBox.y + timerBox.height);
+        const left = timerBox.x + timerBox.width * 0.18;
+        const right = timerBox.x + timerBox.width * 0.82;
+        await page.touchscreen.tap((playBox.x + playBox.width + restartBox.x) / 2, playBox.y + playBox.height / 2);
+        await page.touchscreen.tap(left, controlsBottom - 2);
+        await page.touchscreen.tap(right, controlsBottom - 2);
+        assert.equal(await page.locator(".time").innerText(), "01:00");
+        await page.touchscreen.tap(left, controlsBottom + 2);
+        assert.equal(await page.locator(".time").innerText(), "50");
+        await page.touchscreen.tap(right, controlsBottom + 2);
+        assert.equal(await page.locator(".time").innerText(), "01:00");
       });
 
       await t.test("timer control icons animate without delaying actions", async (t) => {

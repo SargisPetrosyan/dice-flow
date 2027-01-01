@@ -328,13 +328,17 @@ function adjustRemaining(adjustment: number): boolean {
     return true;
 }
 
-function timerZone(x: number, y: number): TimerZone {
+function timerZone(x: number, y: number): TimerZone | null {
     const bounds = elements.stage.getBoundingClientRect();
     if (y < bounds.top + bounds.height / 2) return "top";
-    return x < bounds.left + bounds.width / 2 ? "left" : "right";
+    if (y < elements.actions.getBoundingClientRect().bottom) return null;
+    if (x < bounds.left + bounds.width * 0.4) return "left";
+    if (x >= bounds.left + bounds.width * 0.6) return "right";
+    return null;
 }
 
-function activateZone(zone: TimerZone): void {
+function activateZone(zone: TimerZone | null): void {
+    if (zone === null) return;
     if (zone === "top") {
         restartTimer();
         elements.feedbackLabel.textContent = "Timer restarted";
