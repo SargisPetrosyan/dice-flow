@@ -4,8 +4,8 @@ Dice Flow is a browser-based board game timer that needs no login. Its toolbar
 lets you set the countdown and warning time, control sound alerts, and adjust
 the timer as you play. You can start, pause, restart, and adjust it manually.
 
-For dice games, enable AI dice recognition and allow microphone access once per
-session. This feature is in development and may not detect every roll. When a
+For dice games, enable AI dice recognition and allow microphone access.
+This feature is in development and may not detect every roll. When a
 roll is recognized, Dice Flow automatically restarts the timer.
 
 **Privacy:** Dice recognition runs in your browser using the included model
@@ -38,17 +38,23 @@ fails, tap it to retry.
 
 Use Play to start or resume, Pause to pause, and Restart to start again from the
 configured duration. Restart is shown while the timer is stopped or paused.
-Double-click or double-tap the top half of the timer to restart, or the
-bottom-left and bottom-right to subtract or add 10 seconds. When the timer has
+Tap the top half of the timer once to restart, or tap the outer left and right
+below the controls to subtract or add 10 seconds. The area between the top
+half and the bottom of the controls, and the bottom center, do not adjust the
+timer. When the timer has
 keyboard focus, the left and right arrow keys also adjust the countdown. The
 Seconds buttons adjust the duration used on the next start or restart without
 changing the current countdown. For both Seconds and Notify At, the buttons
 are arranged as -5 and +5 above -15 and +15. Notify At controls the warning
 time for the next start or restart; changing it does not affect a countdown
-already in progress, including when paused. The Seconds and Notify At fields accept whole seconds or
-minutes:seconds, and display values of one minute or more as MM:SS. Notify At
-cannot exceed Seconds. Lowering Seconds below Notify At automatically lowers
-Notify At to match.
+already in progress, including when paused. The Seconds and Notify At fields
+accept non-negative whole seconds or minutes:seconds, and display values of
+one minute or more as MM:SS. A zero duration does not start the countdown; a
+zero Notify At disables the warning. Notify At cannot exceed Seconds. Lowering
+Seconds below Notify At automatically lowers Notify At to match.
+The fields briefly change color and size when their values change, and the
+timer controls provide animated feedback. Reduced-motion settings disable
+the control animations.
 During the warning, the countdown briefly grows to twice its size and
 then shrinks with each displayed second. It may be clipped on smaller screens.
 At zero, the countdown pulses three times, unless reduced motion is enabled.

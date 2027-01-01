@@ -321,6 +321,84 @@ test("mobile toolbar and warning animation", async (t) => {
         });
       }
 
+      await t.test("setting feedback colors and enlarges only the changed value", async (t) => {
+        for (const viewport of [{ width: 390, height: 844 }, { width: 1000, height: 600 }]) {
+          const context = await browser.newContext({ viewport });
+          t.after(() => context.close());
+          const page = await context.newPage();
+          await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+          await page.goto(url);
+
+          const seconds = page.locator("#seconds");
+          const notify = page.locator("#notify");
+          const appearance = (field) => field.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return {
+              color: style.color,
+              fontSize: parseFloat(style.fontSize),
+              background: style.backgroundColor,
+              border: style.borderColor,
+              shadow: style.boxShadow,
+            };
+          });
+          const original = await appearance(seconds);
+          const originalBox = await seconds.boundingBox();
+          await page.locator('[data-seconds="5"]').click();
+          await page.waitForTimeout(80);
+          const increased = await appearance(seconds);
+          assert.notEqual(increased.color, original.color);
+          assert.ok(increased.fontSize > original.fontSize);
+          assert.equal(increased.background, original.background);
+          assert.equal(increased.border, original.border);
+          assert.equal(increased.shadow, original.shadow);
+          assert.deepEqual(await seconds.boundingBox(), originalBox);
+          assert.equal(await page.locator(".value-change-indicator").count(), 0);
+
+          await page.locator('[data-notify="-5"]').click();
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), true);
+          await page.waitForTimeout(500);
+          assert.deepEqual(await appearance(seconds), original);
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), false);
+
+          await notify.fill("60");
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-increase")), true);
+          await seconds.fill("30");
+          await seconds.dispatchEvent("change");
+          assert.equal(await seconds.evaluate((element) => element.classList.contains("value-decrease")), true);
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), true);
+          assert.equal(await notify.inputValue(), "30");
+          await context.close();
+        }
+      });
+
+      await t.test("seconds and notify buttons show pressed feedback", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        for (const type of ["seconds", "notify"]) {
+          const button = page.locator(`[data-${type}="5"]`);
+          const initial = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
+          const box = await button.boundingBox();
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          await page.waitForTimeout(150);
+          assert.notEqual(await button.evaluate((element) => getComputedStyle(element).backgroundColor), initial);
+          await page.mouse.up();
+          await page.waitForTimeout(120);
+          assert.ok(await button.locator("span").evaluate((element) =>
+            new DOMMatrix(getComputedStyle(element).transform).a > 1));
+          await page.waitForTimeout(300);
+          assert.equal(await button.evaluate((element) => getComputedStyle(element).backgroundColor), initial);
+          assert.equal(await button.locator("span").evaluate((element) =>
+            new DOMMatrix(getComputedStyle(element).transform).a), 1);
+        }
+        assert.equal(await page.locator("#seconds").inputValue(), "01:05");
+        assert.equal(await page.locator("#notify").inputValue(), "20");
+      });
+
       await t.test("rapid button taps keep the mobile viewport scale", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
@@ -368,6 +446,9 @@ test("mobile toolbar and warning animation", async (t) => {
         }
         await assertCentered(play, page.locator(".play-icon"));
         await assertCentered(restart, restart.locator("svg"));
+        const playBox = await play.boundingBox();
+        const restartBox = await restart.boundingBox();
+        assert.ok(playBox.width >= 64 && restartBox.width >= 64);
         const tailGap = await restart.locator("svg").evaluate((svg) => {
           const [curve, arrow] = svg.querySelectorAll("path");
           const tail = curve.getPointAtLength(curve.getTotalLength());
@@ -389,6 +470,260 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await restart.isVisible(), true);
         await restart.tap();
         assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+      });
+
+      await t.test("skip touch areas start below the controls and exclude the center", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const playBox = await page.locator(".status").boundingBox();
+        const restartBox = await page.locator(".restart").boundingBox();
+        const timerBox = await page.locator(".timer").boundingBox();
+        const controlsBottom = Math.max(playBox.y + playBox.height, restartBox.y + restartBox.height);
+        assert.ok(controlsBottom > timerBox.y + timerBox.height / 2 && controlsBottom < timerBox.y + timerBox.height);
+        const left = timerBox.x + timerBox.width * 0.18;
+        const right = timerBox.x + timerBox.width * 0.82;
+        await page.touchscreen.tap((playBox.x + playBox.width + restartBox.x) / 2, playBox.y + playBox.height / 2);
+        await page.touchscreen.tap(left, controlsBottom - 2);
+        await page.touchscreen.tap(right, controlsBottom - 2);
+        assert.equal(await page.locator(".time").innerText(), "01:00");
+        await page.touchscreen.tap(left, controlsBottom + 2);
+        assert.equal(await page.locator(".time").innerText(), "50");
+        await page.touchscreen.tap(right, controlsBottom + 2);
+        assert.equal(await page.locator(".time").innerText(), "01:00");
+      });
+
+      await t.test("timer control icons animate without delaying actions", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const play = page.locator(".status");
+        const restart = page.locator(".restart");
+        const peakScale = (element) => element.evaluate((icon) => {
+          const animation = icon.getAnimations().find((item) =>
+            item.effect.getKeyframes().some((frame) => frame.transform?.startsWith("scale(")));
+          return animation.effect.getKeyframes()[1].transform;
+        });
+
+        await play.click();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+        assert.equal(await peakScale(page.locator(".pause-icon")), "scale(1.8)");
+        await play.click();
+        assert.equal(await play.getAttribute("aria-label"), "Play timer");
+        assert.equal(await peakScale(page.locator(".play-icon")), "scale(1.8)");
+        await restart.click();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+        assert.equal(await restart.isVisible(), false);
+        const feedback = page.locator(".timer-action-feedback");
+        assert.equal(await feedback.getAttribute("aria-hidden"), "true");
+        assert.equal(await peakScale(feedback.locator("svg")), "scale(1.8)");
+        await feedback.waitFor({ state: "detached" });
+
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await play.click();
+        assert.equal(await page.locator(".play-icon").evaluate((icon) => icon.getAnimations().length), 0);
+        await restart.click();
+        assert.equal(await page.locator(".timer-action-feedback").count(), 0);
+        assert.equal(await restart.isVisible(), false);
+      });
+
+      await t.test("restart slides behind the play control without showing through", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function checkOverlap(restartSelector) {
+          const positions = await page.evaluate((selector) => {
+            const actions = document.querySelector(".timer-actions");
+            for (const animation of actions.getAnimations({ subtree: true })) {
+              animation.pause();
+              animation.currentTime = 150;
+            }
+            const play = document.querySelector(".status").getBoundingClientRect();
+            const restart = document.querySelector(selector).getBoundingClientRect();
+            return {
+              overlap: {
+                x: Math.round((Math.max(play.left, restart.left) + Math.min(play.right, restart.right)) / 2) - 3,
+                y: Math.round(play.top + play.height / 2) - 3,
+                width: 6,
+                height: 6,
+              },
+              exposed: {
+                x: Math.round(restart.right - 12),
+                y: Math.round(restart.top + restart.height / 2) - 3,
+                width: 6,
+                height: 6,
+              },
+              overlapWidth: Math.min(play.right, restart.right) - Math.max(play.left, restart.left),
+            };
+          }, restartSelector);
+          assert.ok(positions.overlapWidth > 6, "controls overlap at the midpoint");
+          const overlap = await page.screenshot({ clip: positions.overlap });
+          const exposed = await page.screenshot({ clip: positions.exposed });
+          await page.locator(restartSelector).evaluate((element) => { element.style.visibility = "hidden"; });
+          assert.deepEqual(await page.screenshot({ clip: positions.overlap }), overlap,
+            "restart is invisible through the play control");
+          assert.notDeepEqual(await page.screenshot({ clip: positions.exposed }), exposed,
+            "the exposed portion of restart remains visible");
+          await page.locator(restartSelector).evaluate((element) => { element.style.visibility = ""; });
+        }
+
+        await page.locator(".status").click();
+        await checkOverlap(".timer-action-feedback");
+        await page.evaluate(() => {
+          for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+            animation.finish();
+          }
+        });
+        await page.locator(".timer-action-feedback").waitFor({ state: "detached" });
+        await page.locator(".status").click();
+        await checkOverlap(".restart");
+      });
+
+      await t.test("restart stays behind the play control on touch devices", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 3,
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function checkOverlap(selector) {
+          for (const time of [75, 150, 225]) {
+            const bounds = await page.evaluate(({ selector, time }) => {
+              for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+                animation.pause();
+                animation.currentTime = time;
+              }
+              const play = document.querySelector(".status").getBoundingClientRect();
+              const restart = document.querySelector(selector).getBoundingClientRect();
+              return {
+                play: { x: play.x, y: play.y, width: play.width, height: play.height },
+                clip: {
+                  x: Math.floor(Math.min(play.left, restart.left)) - 2,
+                  y: Math.floor(Math.min(play.top, restart.top)) - 2,
+                  width: Math.ceil(Math.max(play.right, restart.right) - Math.min(play.left, restart.left)) + 4,
+                  height: Math.ceil(Math.max(play.bottom, restart.bottom) - Math.min(play.top, restart.top)) + 4,
+                },
+              };
+            }, { selector, time });
+            const visible = await page.screenshot({ clip: bounds.clip });
+            await page.locator(selector).evaluate((element) => { element.style.visibility = "hidden"; });
+            const hidden = await page.screenshot({ clip: bounds.clip });
+            await page.locator(selector).evaluate((element) => { element.style.visibility = ""; });
+            const differingPixels = await page.evaluate(async ({ visible, hidden, bounds }) => {
+              async function pixels(data) {
+                const image = new Image();
+                image.src = `data:image/png;base64,${data}`;
+                await image.decode();
+                const canvas = document.createElement("canvas");
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const context = canvas.getContext("2d");
+                context.drawImage(image, 0, 0);
+                return { data: context.getImageData(0, 0, image.width, image.height).data, width: image.width, height: image.height };
+              }
+              const a = await pixels(visible);
+              const b = await pixels(hidden);
+              const scale = a.width / bounds.clip.width;
+              const centerX = bounds.play.x + bounds.play.width / 2;
+              const centerY = bounds.play.y + bounds.play.height / 2;
+              const radius = bounds.play.width / 2 - 2;
+              let differences = 0;
+              for (let y = 0; y < a.height; y++) {
+                for (let x = 0; x < a.width; x++) {
+                  const screenX = bounds.clip.x + (x + 0.5) / scale;
+                  const screenY = bounds.clip.y + (y + 0.5) / scale;
+                  if (Math.hypot(screenX - centerX, screenY - centerY) >= radius) continue;
+                  const offset = (y * a.width + x) * 4;
+                  if (a.data.slice(offset, offset + 4).some((value, index) => value !== b.data[offset + index])) {
+                    differences++;
+                  }
+                }
+              }
+              return differences;
+            }, { visible: visible.toString("base64"), hidden: hidden.toString("base64"), bounds });
+            assert.equal(differingPixels, 0, `restart shows through at ${time}ms`);
+          }
+        }
+
+        await page.locator(".status").tap();
+        await checkOverlap(".timer-action-feedback");
+        await page.evaluate(() => {
+          for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+            animation.finish();
+          }
+        });
+        await page.locator(".timer-action-feedback").waitFor({ state: "detached" });
+        await page.locator(".status").tap();
+        await checkOverlap(".restart");
+      });
+
+      await t.test("restart mask tracks the play control during mobile animation", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 3,
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function trackMask(selector) {
+          return page.evaluate(async (selector) => {
+            const samples = [];
+            await new Promise((resolve) => {
+              function sample() {
+                const play = document.querySelector(".status").getBoundingClientRect();
+                const restart = document.querySelector(selector);
+                if (!restart || !restart.getAnimations().length) {
+                  resolve();
+                  return;
+                }
+                const rect = restart.getBoundingClientRect();
+                const [x, y] = getComputedStyle(restart).maskPosition.split(" ").map(parseFloat);
+                samples.push({
+                  x: Math.abs(rect.left + x + 256 - (play.left + play.width / 2)),
+                  y: Math.abs(rect.top + y + 256 - (play.top + play.height / 2)),
+                });
+                requestAnimationFrame(sample);
+              }
+              requestAnimationFrame(sample);
+            });
+            return samples;
+          }, selector);
+        }
+
+        await page.locator(".status").tap();
+        const outgoing = await trackMask(".timer-action-feedback");
+        await page.locator(".status").tap();
+        const incoming = await trackMask(".restart");
+        for (const [direction, samples] of [["outgoing", outgoing], ["incoming", incoming]]) {
+          assert.ok(samples.length >= 3, `${direction} animation has multiple frames`);
+          assert.ok(samples.every(({ x, y }) => x < 1 && y < 1),
+            `${direction} mask should follow play: ${JSON.stringify(samples)}`);
+        }
       });
 
       await t.test("progress boundary and line stay connected during adjustments", async (t) => {
