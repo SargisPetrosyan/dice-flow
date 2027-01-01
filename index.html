@@ -6,13 +6,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=dice-icon-19" />
+    <link rel="stylesheet" href="styles.css?v=value-feedback-27" />
 </head>
 
 <body>
     <main class="timer" tabindex="0"
-        aria-label="Timer. Double-tap the top to restart, or the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
+        aria-label="Timer. Tap the top to restart, or tap the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
         <div class="timer-progress" aria-hidden="true"></div>
+        <div class="tap-zone-feedback" aria-hidden="true"></div>
+        <div class="top-restart-hint" aria-hidden="true">Double tap to restart</div>
+        <div class="skip-hint skip-hint-back" aria-hidden="true">
+            <svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13.5 12.9A17 17 0 1 0 24 9.5" />
+                <path d="M24 4.5l-6 5 6 5" />
+                <text x="24" y="31.5">-10</text>
+            </svg>
+        </div>
+        <div class="skip-hint skip-hint-forward" aria-hidden="true">
+            <svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M34.5 12.9A17 17 0 1 1 24 9.5" />
+                <path d="M24 4.5l6 5-6 5" />
+                <text x="24" y="31.5">+10</text>
+            </svg>
+        </div>
         <div class="time" aria-live="off">01:00</div>
         <div class="timer-actions">
             <button class="status timer-action" type="button" aria-label="Play timer">
@@ -31,7 +49,14 @@
                 </svg>
             </button>
         </div>
-        <div class="tap-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div class="tap-feedback" role="status" aria-live="polite" aria-atomic="true">
+            <span class="tap-feedback-label"></span>
+            <svg class="tap-feedback-restart" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"
+                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.5 9.5a7 7 0 1 0 0 5" />
+                <path d="M18.5 5v4.5H14" />
+            </svg>
+        </div>
         <p class="settings-error" role="status" aria-live="polite"></p>
         <p class="voice-status" role="status" aria-live="polite">Downloading dice recognition resources...</p>
     </main>
@@ -114,18 +139,18 @@
         <p>AI dice recognition is in development and may not detect every roll.</p>
         <p>Notify At cannot exceed Seconds. Lowering Seconds below Notify At adjusts the warning to match.</p>
         <h3>Timer Controls</h3>
-        <p>Double-tap or double-click the timer:</p>
+        <p>Tap the timer:</p>
         <ul>
-            <li><strong>Reset:</strong> Double-tap the top section to reset and start the timer.</li>
-            <li><strong>&minus;10:</strong> Double-tap the bottom-left to move backward by 10 seconds.</li>
-            <li><strong>+10:</strong> Double-tap the bottom-right to move forward by 10 seconds.</li>
+            <li><strong>Reset:</strong> Tap the top section to reset and start the timer.</li>
+            <li><strong>&minus;10:</strong> Tap the bottom-left to move backward by 10 seconds.</li>
+            <li><strong>+10:</strong> Tap the bottom-right to move forward by 10 seconds.</li>
         </ul>
         <p>The &minus;10 and +10 indicators briefly appear and fade, like YouTube. Arrow keys also adjust a focused
             timer.</p>
         <p id="app-version" role="status">Version: loading...</p>
     </dialog>
 
-    <script type="module" src="dist/app.js?v=dice-background-19"></script>
+    <script type="module" src="dist/app.js?v=value-feedback-27"></script>
 </body>
 
 </html>

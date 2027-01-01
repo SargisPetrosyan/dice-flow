@@ -29,6 +29,12 @@ function createApp(storage = new Map()) {
       this.attributes = {};
       this.classList = {
         values: new Set(),
+        add(name) {
+          this.values.add(name);
+        },
+        remove(name) {
+          this.values.delete(name);
+        },
         toggle(name, enabled) {
           if (enabled === undefined) {
             if (this.values.has(name)) {
@@ -106,6 +112,8 @@ function createApp(storage = new Map()) {
     ".timer": new Element(),
     ".time": new Element(),
     ".tap-feedback": new Element(),
+    ".tap-feedback-label": new Element(),
+    ".tap-zone-feedback": new Element(),
     ".status": new Element(),
     ".restart": new Element(),
     "#seconds": new Element("01:00"),
@@ -201,15 +209,13 @@ function createApp(storage = new Map()) {
     elapse(seconds) {
       now += seconds * 1000;
     },
-    doubleClick(zone) {
+    clickZone(zone) {
       const position = {
         top: { clientX: 160, clientY: 40 },
         left: { clientX: 80, clientY: 320 },
         right: { clientX: 240, clientY: 320 },
       }[zone];
       elements[".timer"].dispatch("click", { ...position, detail: 1 });
-      elements[".timer"].dispatch("click", { ...position, detail: 2 });
-      elements[".timer"].dispatch("dblclick", position);
     },
     tap(x, y, properties = {}) {
       elements[".timer"].dispatch("touchend", {
@@ -219,7 +225,7 @@ function createApp(storage = new Map()) {
       });
     },
     restart() {
-      this.doubleClick("top");
+      this.clickZone("top");
     },
     get tones() {
       return this.notifySound.plays;
@@ -403,7 +409,7 @@ test("play, pause, and restart controls follow the timer state", () => {
 test("the display switches between minutes and padded seconds", () => {
   const app = createApp();
   const time = app.elements[".time"];
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(time.textContent, "01:10");
   app.elements[".status"].dispatch("click");
   app.advance(10);
@@ -424,18 +430,18 @@ test("countdown adjustments work while running and paused without changing setti
   const play = app.elements[".status"];
   play.dispatch("click");
   app.advance(5);
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(time.textContent, "01:05");
   app.advance(3);
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(time.textContent, "52");
   play.dispatch("click");
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(time.textContent, "01:02");
   app.advance(5);
   assert.equal(time.textContent, "01:02");
   play.dispatch("click");
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(time.textContent, "52");
   assert.equal(app.elements["#seconds"].value, "01:00");
   assert.equal(app.elements["#notify"].value, "15");
@@ -452,7 +458,7 @@ test("timer progress follows countdown adjustments and keeps moving", () => {
   app.advance(10);
   assert.ok(Math.abs(progress() - (10 / 60) * 100) < 0.001);
 
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(app.elements[".time"].textContent, "01:00");
   assert.ok(Math.abs(progress() - (10 / 70) * 100) < 0.001);
 
@@ -466,10 +472,10 @@ test("subtracting clamps at zero and adding time can resume a stopped timer", ()
   const time = app.elements[".time"];
   app.elements[".status"].dispatch("click");
   app.advance(55);
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(time.textContent, "00");
   assert.equal(app.elements[".status"].attributes["aria-label"], "Play timer");
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(time.textContent, "10");
   app.elements[".status"].dispatch("click");
   app.advance(1);
@@ -480,9 +486,9 @@ test("countdown adjustments still trigger warnings at the configured threshold",
   const app = createApp();
   app.elements[".status"].dispatch("click");
   app.advance(40);
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(app.tones, 1);
-  app.doubleClick("right");
+  app.clickZone("right");
   app.advance(5);
   assert.equal(app.tones, 2);
 });
@@ -602,57 +608,54 @@ test("information opens and closes without interrupting the timer", () => {
   assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
 });
 
-test("touch double-taps trigger only their zone and replace fading feedback", () => {
+test("single touch taps adjust their zone and replace fading feedback", () => {
   const app = createApp();
   const time = app.elements[".time"];
   const feedback = app.elements[".tap-feedback"];
+  const feedbackLabel = app.elements[".tap-feedback-label"];
+  const zoneFeedback = app.elements[".tap-zone-feedback"];
 
   app.tap(80, 320);
-  assert.equal(time.textContent, "01:00");
-  app.tap(80, 320);
   assert.equal(time.textContent, "50");
-  assert.equal(feedback.textContent, "-10");
+  assert.equal(feedbackLabel.textContent, "-10");
   assert.equal(feedback.classList.contains("feedback-right"), false);
+  assert.equal(zoneFeedback.animations[0].options.duration, 300);
 
-  app.doubleClick("left");
-  assert.equal(time.textContent, "50");
-  app.tap(240, 320);
   app.tap(240, 320);
   assert.equal(time.textContent, "01:00");
-  assert.equal(feedback.textContent, "+10");
+  assert.equal(feedbackLabel.textContent, "+10");
   assert.equal(feedback.classList.contains("feedback-right"), true);
-  assert.equal(feedback.animations[0].cancelled, true);
+  assert.equal(zoneFeedback.animations[0].cancelled, true);
+  app.elements[".timer"].dispatch("click", { clientX: 240, clientY: 320, detail: 1 });
+  assert.equal(time.textContent, "01:00");
 
-  app.tap(160, 40);
   app.tap(160, 40);
   assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
+  assert.equal(feedbackLabel.textContent, "Timer restarted");
+  assert.equal(feedback.classList.contains("feedback-top"), true);
   app.advance(10);
-  app.tap(160, 40);
   app.tap(160, 40);
   assert.equal(time.textContent, "01:00");
 });
 
-test("cross-zone, distant, delayed, and button touches do not trigger gestures", () => {
+test("buttons and multitouch do not trigger timer-zone actions", () => {
   const app = createApp();
   const stage = app.elements[".timer"];
   const button = app.elements[".status"];
   button.closest = () => button;
 
   app.tap(155, 320);
+  assert.equal(app.elements[".time"].textContent, "50");
   app.tap(165, 320);
-  app.tap(80, 320, { target: button });
-  app.tap(80, 320);
-  app.tap(140, 320);
-  app.advance(0.4);
-  app.tap(140, 320);
   assert.equal(app.elements[".time"].textContent, "01:00");
-  assert.equal(app.elements[".tap-feedback"].animations, undefined);
+  app.tap(80, 320, { target: button });
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  app.tap(80, 320, { touches: [{}] });
+  assert.equal(app.elements[".time"].textContent, "01:00");
 
   app.advance(1);
   stage.dispatch("click", { clientX: 155, clientY: 320, detail: 1 });
-  stage.dispatch("click", { clientX: 165, clientY: 320, detail: 2 });
-  stage.dispatch("dblclick", { clientX: 165, clientY: 320 });
-  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.equal(app.elements[".time"].textContent, "50");
 });
 
 test("keyboard arrows adjust the focused timer", () => {
@@ -666,14 +669,11 @@ test("keyboard arrows adjust the focused timer", () => {
   assert.equal(app.elements[".time"].textContent, "01:00");
 });
 
-test("successive desktop double-clicks each adjust the timer", () => {
+test("successive desktop clicks each adjust the timer", () => {
   const app = createApp();
   const stage = app.elements[".timer"];
   for (const detail of [1, 2, 3, 4]) {
     stage.dispatch("click", { clientX: 80, clientY: 320, detail });
-    if (detail % 2 === 0) {
-      stage.dispatch("dblclick", { clientX: 80, clientY: 320 });
-    }
   }
   assert.equal(app.elements[".time"].textContent, "40");
 });
@@ -773,9 +773,9 @@ test("end sound plays when a running timer reaches zero between ticks or by adju
 
   app.restart();
   app.advance(55);
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(app.endSound.plays, 2);
-  app.doubleClick("left");
+  app.clickZone("left");
   assert.equal(app.endSound.plays, 2);
 });
 
@@ -827,7 +827,7 @@ test("warning animation follows displayed seconds and stops on pause or finish",
   assert.equal(time.animations[2].cancelled, true);
   assert.equal(app.elements[".timer"].classList.contains("warning"), true);
   assert.equal(app.elements[".timer"].classList.contains("finished"), true);
-  app.doubleClick("right");
+  app.clickZone("right");
   assert.equal(app.elements[".timer"].classList.contains("finished"), false);
   app.restart();
   assert.equal(app.elements[".timer"].classList.contains("finished"), false);

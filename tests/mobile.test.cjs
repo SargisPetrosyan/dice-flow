@@ -321,6 +321,56 @@ test("mobile toolbar and warning animation", async (t) => {
         });
       }
 
+      await t.test("setting feedback colors and enlarges only the changed value", async (t) => {
+        for (const viewport of [{ width: 390, height: 844 }, { width: 1000, height: 600 }]) {
+          const context = await browser.newContext({ viewport });
+          t.after(() => context.close());
+          const page = await context.newPage();
+          await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+          await page.goto(url);
+
+          const seconds = page.locator("#seconds");
+          const notify = page.locator("#notify");
+          const appearance = (field) => field.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return {
+              color: style.color,
+              fontSize: parseFloat(style.fontSize),
+              background: style.backgroundColor,
+              border: style.borderColor,
+              shadow: style.boxShadow,
+            };
+          });
+          const original = await appearance(seconds);
+          const originalBox = await seconds.boundingBox();
+          await page.locator('[data-seconds="5"]').click();
+          await page.waitForTimeout(80);
+          const increased = await appearance(seconds);
+          assert.notEqual(increased.color, original.color);
+          assert.ok(increased.fontSize > original.fontSize);
+          assert.equal(increased.background, original.background);
+          assert.equal(increased.border, original.border);
+          assert.equal(increased.shadow, original.shadow);
+          assert.deepEqual(await seconds.boundingBox(), originalBox);
+          assert.equal(await page.locator(".value-change-indicator").count(), 0);
+
+          await page.locator('[data-notify="-5"]').click();
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), true);
+          await page.waitForTimeout(500);
+          assert.deepEqual(await appearance(seconds), original);
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), false);
+
+          await notify.fill("60");
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-increase")), true);
+          await seconds.fill("30");
+          await seconds.dispatchEvent("change");
+          assert.equal(await seconds.evaluate((element) => element.classList.contains("value-decrease")), true);
+          assert.equal(await notify.evaluate((element) => element.classList.contains("value-decrease")), true);
+          assert.equal(await notify.inputValue(), "30");
+          await context.close();
+        }
+      });
+
       await t.test("rapid button taps keep the mobile viewport scale", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
