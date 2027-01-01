@@ -2,6 +2,7 @@ import { loadRecognitionLibraries, VoicePrediction, VoiceRecognizer } from "./au
 
 const elements = {
     stage: document.querySelector<HTMLElement>(".timer")!,
+    actions: document.querySelector<HTMLElement>(".timer-actions")!,
     time: document.querySelector<HTMLElement>(".time")!,
     play: document.querySelector<HTMLButtonElement>(".status")!,
     restart: document.querySelector<HTMLButtonElement>(".restart")!,
@@ -44,9 +45,26 @@ type TimerZone = "top" | "left" | "right";
 let lastTouchAt: number | null = null;
 let feedbackAnimation: Animation | null = null;
 let warningAnimation: Animation | null = null;
+let controlAnimations: Animation[] = [];
+let outgoingRestart: HTMLButtonElement | null = null;
 let animatedSecond: number | null = null;
 const valueChangeTimeouts = new WeakMap<HTMLInputElement, number>();
-const skipAnimations = new WeakMap<SVGSVGElement, Animation>();
+const iconAnimations = new WeakMap<SVGSVGElement, Animation>();
+
+function animateIcon(icon: SVGSVGElement, scale: number): Animation | null {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+    iconAnimations.get(icon)?.cancel();
+    const animation = icon.animate(
+        [
+            { transform: "scale(1)" },
+            { transform: `scale(${scale})`, offset: 0.35 },
+            { transform: "scale(1)" },
+        ],
+        { duration: 350, easing: "ease-out" },
+    );
+    iconAnimations.set(icon, animation);
+    return animation;
+}
 
 function showValueChange(input: HTMLInputElement, previousValue: number, nextValue: number): void {
     if (previousValue === nextValue) return;
@@ -134,6 +152,85 @@ function finishTimer(): void {
     playSound(endSound, "End");
 }
 
+function updateTimerControls(): void {
+    if (elements.restart.hidden === running) return;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const playBefore = elements.play.getBoundingClientRect();
+    const restartBefore = elements.restart.hidden ? null : elements.restart.getBoundingClientRect();
+    const restartCopy = !reducedMotion && restartBefore
+        ? elements.restart.cloneNode(true) as HTMLButtonElement
+        : null;
+
+    for (const animation of controlAnimations) animation.cancel();
+    controlAnimations = [];
+    outgoingRestart?.remove();
+    outgoingRestart = null;
+    elements.restart.hidden = running;
+    if (reducedMotion) return;
+
+    const playAfter = elements.play.getBoundingClientRect();
+    controlAnimations.push(elements.play.animate(
+        [{ transform: `translateX(${playBefore.left - playAfter.left}px)` }, { transform: "translateX(0)" }],
+        { duration: 300, easing: "ease-in-out" },
+    ));
+
+    const maskPosition = (play: DOMRect, restartLeft: number, restartTop: number): string =>
+        `${play.left + play.width / 2 - restartLeft - 500}px ${play.top + play.height / 2 - restartTop - 500}px`;
+    const maskRestart = (restart: HTMLButtonElement): void => {
+        restart.style.maskImage = `radial-gradient(ellipse ${playBefore.width / 2}px ${playBefore.height / 2}px at 500px 500px, transparent 99%, black 100%)`;
+        restart.style.maskSize = "1000px 1000px";
+        restart.style.maskRepeat = "no-repeat";
+    };
+
+    if (restartCopy && restartBefore) {
+        const actionsBounds = elements.actions.getBoundingClientRect();
+        restartCopy.classList.remove("restart");
+        restartCopy.classList.add("timer-action-feedback");
+        restartCopy.setAttribute("aria-hidden", "true");
+        restartCopy.inert = true;
+        restartCopy.style.left = `${restartBefore.left - actionsBounds.left}px`;
+        restartCopy.style.top = `${restartBefore.top - actionsBounds.top}px`;
+        restartCopy.style.width = `${restartBefore.width}px`;
+        restartCopy.style.height = `${restartBefore.height}px`;
+        maskRestart(restartCopy);
+        elements.actions.append(restartCopy);
+        outgoingRestart = restartCopy;
+        const animation = restartCopy.animate(
+            [
+                { transform: "translateX(0)", maskPosition: maskPosition(playBefore, restartBefore.left, restartBefore.top) },
+                { transform: `translateX(${playAfter.left - restartBefore.left}px)`, maskPosition: maskPosition(playAfter, playAfter.left, restartBefore.top) },
+            ],
+            { duration: 300, easing: "ease-in-out" },
+        );
+        const removeCopy = () => {
+            restartCopy.remove();
+            if (outgoingRestart === restartCopy) outgoingRestart = null;
+        };
+        animation.onfinish = removeCopy;
+        animation.oncancel = removeCopy;
+        controlAnimations.push(animation);
+    } else {
+        const restartAfter = elements.restart.getBoundingClientRect();
+        maskRestart(elements.restart);
+        const animation = elements.restart.animate(
+            [
+                { transform: `translateX(${playBefore.left - restartAfter.left}px)`, maskPosition: maskPosition(playBefore, playBefore.left, restartAfter.top) },
+                { transform: "translateX(0)", maskPosition: maskPosition(playAfter, restartAfter.left, restartAfter.top) },
+            ],
+            { duration: 300, easing: "ease-in-out" },
+        );
+        const clearMask = () => {
+            elements.restart.style.maskImage = "";
+            elements.restart.style.maskSize = "";
+            elements.restart.style.maskRepeat = "";
+        };
+        animation.onfinish = clearMask;
+        animation.oncancel = clearMask;
+        controlAnimations.push(animation);
+    }
+}
+
 function renderTimer(): void {
     if (running) {
         remainingMs = Math.max(0, endAt - Date.now());
@@ -145,7 +242,7 @@ function renderTimer(): void {
     if (elements.time.textContent !== display) elements.time.textContent = display;
     elements.play.classList.toggle("is-running", running);
     elements.play.setAttribute("aria-label", running ? "Pause timer" : "Play timer");
-    elements.restart.hidden = running;
+    updateTimerControls();
     const elapsed = durationMs === 0
         ? 0
         : Math.max(0, Math.min(1, 1 - remainingMs / durationMs));
@@ -252,18 +349,8 @@ function activateZone(zone: TimerZone): void {
     const adjustment = zone === "left" ? -10 : 10;
     if (!adjustRemaining(adjustment)) return;
     elements.feedbackLabel.textContent = adjustment > 0 ? "+10" : "-10";
-    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-        const icon = zone === "left" ? elements.skipBack : elements.skipForward;
-        skipAnimations.get(icon)?.cancel();
-        skipAnimations.set(icon, icon.animate(
-            [
-                { transform: "scale(1)" },
-                { transform: "scale(2)", offset: 0.35 },
-                { transform: "scale(1)" },
-            ],
-            { duration: 350, easing: "ease-out" },
-        ));
-    }
+    const icon = zone === "left" ? elements.skipBack : elements.skipForward;
+    animateIcon(icon, 2);
 }
 
 function adjustInput(input: HTMLInputElement, adjustment: number): number | null {
@@ -433,8 +520,21 @@ for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[d
     });
 }
 
-elements.play.addEventListener("click", toggleTimer);
-elements.restart.addEventListener("click", restartTimer);
+elements.play.addEventListener("click", () => {
+    toggleTimer();
+    const icon = elements.play.querySelector<SVGSVGElement>(running ? ".pause-icon" : ".play-icon")!;
+    animateIcon(icon, 1.8);
+});
+elements.restart.addEventListener("click", () => {
+    const icon = elements.restart.querySelector<SVGSVGElement>("svg")!;
+    restartTimer();
+    if (!elements.restart.hidden) {
+        animateIcon(icon, 1.8);
+        return;
+    }
+    const feedbackIcon = outgoingRestart?.querySelector<SVGSVGElement>("svg");
+    if (feedbackIcon) animateIcon(feedbackIcon, 1.8);
+});
 elements.stage.addEventListener("click", (event) => {
     if (event.target instanceof Element && event.target.closest("button")) return;
     if (event.detail === 0) return;

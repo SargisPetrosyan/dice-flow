@@ -24,6 +24,7 @@ function createApp(storage = new Map(), reducedMotion = false) {
   class Element {
     constructor(value = "") {
       this.value = value;
+      this.hidden = false;
       this.dataset = {};
       this.listeners = {};
       this.attributes = {};
@@ -32,8 +33,8 @@ function createApp(storage = new Map(), reducedMotion = false) {
         add(name) {
           this.values.add(name);
         },
-        remove(name) {
-          this.values.delete(name);
+        remove(...names) {
+          for (const name of names) this.values.delete(name);
         },
         toggle(name, enabled) {
           if (enabled === undefined) {
@@ -73,7 +74,15 @@ function createApp(storage = new Map(), reducedMotion = false) {
     }
 
     animate(keyframes, options) {
-      const animation = { keyframes, options, cancelled: false, cancel() { this.cancelled = true; } };
+      const animation = {
+        keyframes,
+        options,
+        cancelled: false,
+        cancel() {
+          this.cancelled = true;
+          this.oncancel?.();
+        },
+      };
       this.animations ??= [];
       this.animations.push(animation);
       return animation;
@@ -103,13 +112,32 @@ function createApp(storage = new Map(), reducedMotion = false) {
       return null;
     }
 
-    querySelector() {
+    querySelector(selector) {
+      if ([".play-icon", ".pause-icon", "svg"].includes(selector)) {
+        this.icons ??= {};
+        this.icons[selector] ??= new Element();
+        return this.icons[selector];
+      }
       return this;
+    }
+
+    cloneNode() {
+      return new Element();
+    }
+
+    append(element) {
+      this.children ??= [];
+      this.children.push(element);
+    }
+
+    remove() {
+      this.removed = true;
     }
   }
 
   const elements = {
     ".timer": new Element(),
+    ".timer-actions": new Element(),
     ".time": new Element(),
     ".tap-feedback": new Element(),
     ".tap-feedback-label": new Element(),
@@ -410,6 +438,74 @@ test("play, pause, and restart controls follow the timer state", () => {
   assert.equal(restart.hidden, false);
 });
 
+test("play, pause, and restart icons grow without delaying timer controls", () => {
+  const app = createApp();
+  const play = app.elements[".status"];
+  const restart = app.elements[".restart"];
+  play.dispatch("click");
+  assert.equal(play.attributes["aria-label"], "Pause timer");
+  const pauseIcon = play.querySelector(".pause-icon");
+  assert.equal(pauseIcon.animations[0].keyframes[1].transform, "scale(1.8)");
+  play.dispatch("click");
+  assert.equal(play.attributes["aria-label"], "Play timer");
+  assert.equal(play.animations[0].cancelled, true);
+  assert.equal(play.querySelector(".play-icon").animations[0].keyframes[1].transform, "scale(1.8)");
+  restart.dispatch("click");
+  assert.equal(restart.hidden, true);
+  const feedback = app.elements[".timer-actions"].children.at(-1);
+  assert.equal(feedback.querySelector("svg").animations[0].keyframes[1].transform, "scale(1.8)");
+  feedback.animations[0].onfinish();
+  assert.equal(feedback.removed, true);
+});
+
+test("timer control feedback respects reduced motion", () => {
+  const app = createApp(new Map(), true);
+  const play = app.elements[".status"];
+  play.dispatch("click");
+  play.dispatch("click");
+  app.elements[".restart"].dispatch("click");
+  assert.equal(play.animations, undefined);
+  assert.equal(play.querySelector(".pause-icon").animations, undefined);
+  assert.equal(app.elements[".timer-actions"].children, undefined);
+  assert.equal(app.elements[".restart"].hidden, true);
+});
+
+test("timer controls slide together and apart without delaying state changes", () => {
+  const app = createApp();
+  const play = app.elements[".status"];
+  const restart = app.elements[".restart"];
+  play.getBoundingClientRect = () => ({
+    left: restart.hidden ? 100 : 64, top: 0, width: 56, height: 56,
+  });
+  restart.getBoundingClientRect = () => ({ left: 136, top: 0, width: 56, height: 56 });
+
+  play.dispatch("click");
+  assert.equal(restart.hidden, true);
+  assert.equal(play.animations[0].keyframes[0].transform, "translateX(-36px)");
+  const copy = app.elements[".timer-actions"].children[0];
+  assert.equal(copy.attributes["aria-hidden"], "true");
+  assert.equal(copy.inert, true);
+  assert.equal(copy.animations[0].keyframes[1].transform, "translateX(-36px)");
+  assert.equal(copy.animations[0].keyframes[0].maskPosition, "-544px -472px");
+  assert.equal(copy.animations[0].keyframes[1].maskPosition, "-472px -472px");
+  assert.match(copy.style.maskImage, /^radial-gradient/);
+  assert.equal(copy.animations[0].keyframes.some((frame) => "opacity" in frame), false);
+  assert.equal(copy.animations[0].options.duration, 300);
+  assert.equal(play.animations[0].options.duration, 300);
+
+  play.dispatch("click");
+  assert.equal(restart.hidden, false);
+  assert.equal(copy.removed, true);
+  assert.equal(play.animations[1].keyframes[0].transform, "translateX(36px)");
+  assert.equal(restart.animations[0].keyframes[0].transform, "translateX(-36px)");
+  assert.equal(restart.animations[0].keyframes[0].maskPosition, "-472px -472px");
+  assert.equal(restart.animations[0].keyframes[1].maskPosition, "-544px -472px");
+  assert.equal(restart.animations[0].keyframes.some((frame) => "opacity" in frame), false);
+  assert.equal(restart.animations[0].options.duration, 300);
+  restart.animations[0].onfinish();
+  assert.equal(restart.style.maskImage, "");
+});
+
 test("the display switches between minutes and padded seconds", () => {
   const app = createApp();
   const time = app.elements[".time"];
@@ -624,14 +720,14 @@ test("single touch taps animate the corresponding skip icon", () => {
   assert.equal(time.textContent, "50");
   assert.equal(feedbackLabel.textContent, "-10");
   assert.equal(feedback.animations, undefined);
-  assert.equal(back.animations[0].keyframes[1].transform, "scale(1.25)");
+  assert.equal(back.animations[0].keyframes[1].transform, "scale(2)");
   assert.equal(forward.animations, undefined);
 
   app.tap(240, 320);
   assert.equal(time.textContent, "01:00");
   assert.equal(feedbackLabel.textContent, "+10");
   assert.equal(feedback.animations, undefined);
-  assert.equal(forward.animations[0].keyframes[1].transform, "scale(1.25)");
+  assert.equal(forward.animations[0].keyframes[1].transform, "scale(2)");
   app.tap(240, 320);
   assert.equal(forward.animations[0].cancelled, true);
   assert.equal(forward.animations.length, 2);
@@ -691,10 +787,10 @@ test("keyboard arrows adjust the focused timer", () => {
 test("successive desktop clicks each adjust the timer", () => {
   const app = createApp();
   const stage = app.elements[".timer"];
-  for (const detail of [1, 2, 3, 4]) {
+  for (const [detail, expected] of [[1, "50"], [2, "40"], [3, "30"], [4, "20"]]) {
     stage.dispatch("click", { clientX: 80, clientY: 320, detail });
+    assert.equal(app.elements[".time"].textContent, expected);
   }
-  assert.equal(app.elements[".time"].textContent, "40");
 });
 
 test("toolbar collapses and expands", () => {

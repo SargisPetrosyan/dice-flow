@@ -469,6 +469,100 @@ test("mobile toolbar and warning animation", async (t) => {
         assert.equal(await play.getAttribute("aria-label"), "Pause timer");
       });
 
+      await t.test("timer control icons animate without delaying actions", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+        const play = page.locator(".status");
+        const restart = page.locator(".restart");
+        const peakScale = (element) => element.evaluate((icon) => {
+          const animation = icon.getAnimations().find((item) =>
+            item.effect.getKeyframes().some((frame) => frame.transform?.startsWith("scale(")));
+          return animation.effect.getKeyframes()[1].transform;
+        });
+
+        await play.click();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+        assert.equal(await peakScale(page.locator(".pause-icon")), "scale(1.8)");
+        await play.click();
+        assert.equal(await play.getAttribute("aria-label"), "Play timer");
+        assert.equal(await peakScale(page.locator(".play-icon")), "scale(1.8)");
+        await restart.click();
+        assert.equal(await play.getAttribute("aria-label"), "Pause timer");
+        assert.equal(await restart.isVisible(), false);
+        const feedback = page.locator(".timer-action-feedback");
+        assert.equal(await feedback.getAttribute("aria-hidden"), "true");
+        assert.equal(await peakScale(feedback.locator("svg")), "scale(1.8)");
+        await feedback.waitFor({ state: "detached" });
+
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await play.click();
+        assert.equal(await page.locator(".play-icon").evaluate((icon) => icon.getAnimations().length), 0);
+        await restart.click();
+        assert.equal(await page.locator(".timer-action-feedback").count(), 0);
+        assert.equal(await restart.isVisible(), false);
+      });
+
+      await t.test("restart slides behind the play control without showing through", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function checkOverlap(restartSelector) {
+          const positions = await page.evaluate((selector) => {
+            const actions = document.querySelector(".timer-actions");
+            for (const animation of actions.getAnimations({ subtree: true })) {
+              animation.pause();
+              animation.currentTime = 150;
+            }
+            const play = document.querySelector(".status").getBoundingClientRect();
+            const restart = document.querySelector(selector).getBoundingClientRect();
+            return {
+              overlap: {
+                x: Math.round((Math.max(play.left, restart.left) + Math.min(play.right, restart.right)) / 2) - 3,
+                y: Math.round(play.top + play.height / 2) - 3,
+                width: 6,
+                height: 6,
+              },
+              exposed: {
+                x: Math.round(restart.right - 12),
+                y: Math.round(restart.top + restart.height / 2) - 3,
+                width: 6,
+                height: 6,
+              },
+              overlapWidth: Math.min(play.right, restart.right) - Math.max(play.left, restart.left),
+            };
+          }, restartSelector);
+          assert.ok(positions.overlapWidth > 6, "controls overlap at the midpoint");
+          const overlap = await page.screenshot({ clip: positions.overlap });
+          const exposed = await page.screenshot({ clip: positions.exposed });
+          await page.locator(restartSelector).evaluate((element) => { element.style.visibility = "hidden"; });
+          assert.deepEqual(await page.screenshot({ clip: positions.overlap }), overlap,
+            "restart is invisible through the play control");
+          assert.notDeepEqual(await page.screenshot({ clip: positions.exposed }), exposed,
+            "the exposed portion of restart remains visible");
+          await page.locator(restartSelector).evaluate((element) => { element.style.visibility = ""; });
+        }
+
+        await page.locator(".status").click();
+        await checkOverlap(".timer-action-feedback");
+        await page.evaluate(() => {
+          for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+            animation.finish();
+          }
+        });
+        await page.locator(".timer-action-feedback").waitFor({ state: "detached" });
+        await page.locator(".status").click();
+        await checkOverlap(".restart");
+      });
+
       await t.test("progress boundary and line stay connected during adjustments", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },

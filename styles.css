@@ -186,19 +186,40 @@ body {
     display: block;
     width: 1em;
     height: 1em;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.timer-action-feedback {
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.status {
+    position: relative;
+    z-index: 1;
 }
 
 .status svg {
+    grid-area: 1 / 1;
     fill: currentColor;
+    transition: opacity 180ms ease;
 }
 
 .status .pause-icon,
 .status.is-running .play-icon {
-    display: none;
+    opacity: 0;
 }
 
 .status.is-running .pause-icon {
-    display: block;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .status svg {
+        transition: none;
+    }
 }
 
 .tap-feedback {

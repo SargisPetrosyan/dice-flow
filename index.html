@@ -6,14 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=skip-feedback-31" />
+    <link rel="stylesheet" href="styles.css?v=timer-feedback-35" />
 </head>
 
 <body>
     <main class="timer" tabindex="0"
         aria-label="Timer. Tap the top to restart, or tap the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
         <div class="timer-progress" aria-hidden="true"></div>
-        <div class="top-restart-hint" aria-hidden="true">Double tap to restart</div>
+        <div class="top-restart-hint" aria-hidden="true">Tap to restart</div>
         <div class="skip-hint skip-hint-back" aria-hidden="true">
             <svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="3"
                 stroke-linecap="round" stroke-linejoin="round">
@@ -130,17 +130,20 @@
             <button class="info-close" id="info-close" type="button" aria-label="Close information"
                 autofocus>&times;</button>
         </div>
-        <p><strong>Play/Pause</strong> starts or pauses. <strong>Restart</strong> resets and starts.</p>
+        <p><strong>Play/Pause</strong> starts or pauses. <strong>Restart</strong> resets the timer and starts it
+            if the duration is greater than zero.</p>
         <p><strong>Seconds</strong> sets the duration; <strong>Notify At</strong> sets the warning.
+            Changes apply on the next start or restart, not when resuming a paused timer.
+            Enter whole seconds or minutes:seconds; set Notify At to zero to disable the warning.
             <strong>Sound</strong> toggles the warning and end sounds; <strong>Dice</strong> uses the microphone to
-            restart on a roll.
+            restart on a recognized roll.
         </p>
         <p>AI dice recognition is in development and may not detect every roll.</p>
         <p>Notify At cannot exceed Seconds. Lowering Seconds below Notify At adjusts the warning to match.</p>
         <h3>Timer Controls</h3>
         <p>Tap the timer:</p>
         <ul>
-            <li><strong>Reset:</strong> Tap the top section to reset and start the timer.</li>
+            <li><strong>Reset:</strong> Tap the top section once to restart the timer.</li>
             <li><strong>&minus;10:</strong> Tap the bottom-left to move backward by 10 seconds.</li>
             <li><strong>+10:</strong> Tap the bottom-right to move forward by 10 seconds.</li>
         </ul>
@@ -148,7 +151,7 @@
         <p id="app-version" role="status">Version: loading...</p>
     </dialog>
 
-    <script type="module" src="dist/app.js?v=skip-feedback-31"></script>
+    <script type="module" src="dist/app.js?v=timer-feedback-35"></script>
 </body>
 
 </html>
