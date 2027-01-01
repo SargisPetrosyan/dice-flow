@@ -371,6 +371,34 @@ test("mobile toolbar and warning animation", async (t) => {
         }
       });
 
+      await t.test("seconds and notify buttons show pressed feedback", async (t) => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        for (const type of ["seconds", "notify"]) {
+          const button = page.locator(`[data-${type}="5"]`);
+          const initial = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
+          const box = await button.boundingBox();
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          await page.waitForTimeout(150);
+          assert.notEqual(await button.evaluate((element) => getComputedStyle(element).backgroundColor), initial);
+          await page.mouse.up();
+          await page.waitForTimeout(120);
+          assert.ok(await button.locator("span").evaluate((element) =>
+            new DOMMatrix(getComputedStyle(element).transform).a > 1));
+          await page.waitForTimeout(300);
+          assert.equal(await button.evaluate((element) => getComputedStyle(element).backgroundColor), initial);
+          assert.equal(await button.locator("span").evaluate((element) =>
+            new DOMMatrix(getComputedStyle(element).transform).a), 1);
+        }
+        assert.equal(await page.locator("#seconds").inputValue(), "01:05");
+        assert.equal(await page.locator("#notify").inputValue(), "20");
+      });
+
       await t.test("rapid button taps keep the mobile viewport scale", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },

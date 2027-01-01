@@ -6,14 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="A countdown timer with dice-roll recognition." />
     <title>Dice Flow Timer</title>
-    <link rel="stylesheet" href="styles.css?v=value-feedback-27" />
+    <link rel="stylesheet" href="styles.css?v=skip-feedback-31" />
 </head>
 
 <body>
     <main class="timer" tabindex="0"
         aria-label="Timer. Tap the top to restart, or tap the bottom left or right to adjust by 10 seconds. Use arrow keys to adjust when focused.">
         <div class="timer-progress" aria-hidden="true"></div>
-        <div class="tap-zone-feedback" aria-hidden="true"></div>
         <div class="top-restart-hint" aria-hidden="true">Double tap to restart</div>
         <div class="skip-hint skip-hint-back" aria-hidden="true">
             <svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="3"
@@ -78,10 +77,10 @@
                             <input id="seconds" type="text" inputmode="numeric" value="01:00"
                                 title="Enter seconds or minutes:seconds" />
                             <div class="quick">
-                                <button type="button" data-seconds="-5">-5s</button>
-                                <button type="button" data-seconds="5">+5s</button>
-                                <button type="button" data-seconds="-15">-15s</button>
-                                <button type="button" data-seconds="15">+15s</button>
+                                <button type="button" data-seconds="-5"><span>-5s</span></button>
+                                <button type="button" data-seconds="5"><span>+5s</span></button>
+                                <button type="button" data-seconds="-15"><span>-15s</span></button>
+                                <button type="button" data-seconds="15"><span>+15s</span></button>
                             </div>
                         </div>
                     </div>
@@ -92,10 +91,10 @@
                             <input id="notify" type="text" inputmode="numeric" value="15"
                                 title="Enter seconds or minutes:seconds" />
                             <div class="quick">
-                                <button type="button" data-notify="-5">-5s</button>
-                                <button type="button" data-notify="5">+5s</button>
-                                <button type="button" data-notify="-15">-15s</button>
-                                <button type="button" data-notify="15">+15s</button>
+                                <button type="button" data-notify="-5"><span>-5s</span></button>
+                                <button type="button" data-notify="5"><span>+5s</span></button>
+                                <button type="button" data-notify="-15"><span>-15s</span></button>
+                                <button type="button" data-notify="15"><span>+15s</span></button>
                             </div>
                         </div>
                     </div>
@@ -145,12 +144,11 @@
             <li><strong>&minus;10:</strong> Tap the bottom-left to move backward by 10 seconds.</li>
             <li><strong>+10:</strong> Tap the bottom-right to move forward by 10 seconds.</li>
         </ul>
-        <p>The &minus;10 and +10 indicators briefly appear and fade, like YouTube. Arrow keys also adjust a focused
-            timer.</p>
+        <p>Arrow keys also adjust a focused timer.</p>
         <p id="app-version" role="status">Version: loading...</p>
     </dialog>
 
-    <script type="module" src="dist/app.js?v=value-feedback-27"></script>
+    <script type="module" src="dist/app.js?v=skip-feedback-31"></script>
 </body>
 
 </html>

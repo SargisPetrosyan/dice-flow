@@ -14,7 +14,7 @@ const script = ts.transpile(source, {
 });
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
-function createApp(storage = new Map()) {
+function createApp(storage = new Map(), reducedMotion = false) {
   let now = 1_000_000;
   let interval;
   let intervalCount = 0;
@@ -113,7 +113,8 @@ function createApp(storage = new Map()) {
     ".time": new Element(),
     ".tap-feedback": new Element(),
     ".tap-feedback-label": new Element(),
-    ".tap-zone-feedback": new Element(),
+    ".skip-hint-back svg": new Element(),
+    ".skip-hint-forward svg": new Element(),
     ".status": new Element(),
     ".restart": new Element(),
     "#seconds": new Element("01:00"),
@@ -175,6 +176,9 @@ function createApp(storage = new Map()) {
             : [],
     },
     window: {
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      matchMedia: () => ({ matches: reducedMotion }),
       setInterval: (callback) => {
         interval = callback;
         intervalCount++;
@@ -608,34 +612,49 @@ test("information opens and closes without interrupting the timer", () => {
   assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
 });
 
-test("single touch taps adjust their zone and replace fading feedback", () => {
+test("single touch taps animate the corresponding skip icon", () => {
   const app = createApp();
   const time = app.elements[".time"];
   const feedback = app.elements[".tap-feedback"];
   const feedbackLabel = app.elements[".tap-feedback-label"];
-  const zoneFeedback = app.elements[".tap-zone-feedback"];
+  const back = app.elements[".skip-hint-back svg"];
+  const forward = app.elements[".skip-hint-forward svg"];
 
   app.tap(80, 320);
   assert.equal(time.textContent, "50");
   assert.equal(feedbackLabel.textContent, "-10");
-  assert.equal(feedback.classList.contains("feedback-right"), false);
-  assert.equal(zoneFeedback.animations[0].options.duration, 300);
+  assert.equal(feedback.animations, undefined);
+  assert.equal(back.animations[0].keyframes[1].transform, "scale(1.25)");
+  assert.equal(forward.animations, undefined);
 
   app.tap(240, 320);
   assert.equal(time.textContent, "01:00");
   assert.equal(feedbackLabel.textContent, "+10");
-  assert.equal(feedback.classList.contains("feedback-right"), true);
-  assert.equal(zoneFeedback.animations[0].cancelled, true);
+  assert.equal(feedback.animations, undefined);
+  assert.equal(forward.animations[0].keyframes[1].transform, "scale(1.25)");
+  app.tap(240, 320);
+  assert.equal(forward.animations[0].cancelled, true);
+  assert.equal(forward.animations.length, 2);
   app.elements[".timer"].dispatch("click", { clientX: 240, clientY: 320, detail: 1 });
-  assert.equal(time.textContent, "01:00");
+  assert.equal(time.textContent, "01:10");
 
   app.tap(160, 40);
   assert.equal(app.elements[".status"].attributes["aria-label"], "Pause timer");
   assert.equal(feedbackLabel.textContent, "Timer restarted");
   assert.equal(feedback.classList.contains("feedback-top"), true);
+  assert.equal(feedback.animations.length, 1);
   app.advance(10);
   app.tap(160, 40);
   assert.equal(time.textContent, "01:00");
+});
+
+test("skip icon feedback respects reduced motion", () => {
+  const app = createApp(new Map(), true);
+  app.tap(80, 320);
+  app.tap(240, 320);
+  assert.equal(app.elements[".time"].textContent, "01:00");
+  assert.equal(app.elements[".skip-hint-back svg"].animations, undefined);
+  assert.equal(app.elements[".skip-hint-forward svg"].animations, undefined);
 });
 
 test("buttons and multitouch do not trigger timer-zone actions", () => {

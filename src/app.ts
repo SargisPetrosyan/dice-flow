@@ -7,7 +7,8 @@ const elements = {
     restart: document.querySelector<HTMLButtonElement>(".restart")!,
     feedback: document.querySelector<HTMLElement>(".tap-feedback")!,
     feedbackLabel: document.querySelector<HTMLElement>(".tap-feedback-label")!,
-    zoneFeedback: document.querySelector<HTMLElement>(".tap-zone-feedback")!,
+    skipBack: document.querySelector<SVGSVGElement>(".skip-hint-back svg")!,
+    skipForward: document.querySelector<SVGSVGElement>(".skip-hint-forward svg")!,
     seconds: document.querySelector<HTMLInputElement>("#seconds")!,
     notify: document.querySelector<HTMLInputElement>("#notify")!,
     sound: document.querySelector<HTMLButtonElement>("#sound-toggle")!,
@@ -42,10 +43,10 @@ let warningTriggered = false;
 type TimerZone = "top" | "left" | "right";
 let lastTouchAt: number | null = null;
 let feedbackAnimation: Animation | null = null;
-let zoneFeedbackAnimation: Animation | null = null;
 let warningAnimation: Animation | null = null;
 let animatedSecond: number | null = null;
 const valueChangeTimeouts = new WeakMap<HTMLInputElement, number>();
+const skipAnimations = new WeakMap<SVGSVGElement, Animation>();
 
 function showValueChange(input: HTMLInputElement, previousValue: number, nextValue: number): void {
     if (previousValue === nextValue) return;
@@ -241,32 +242,28 @@ function activateZone(zone: TimerZone): void {
         restartTimer();
         elements.feedbackLabel.textContent = "Timer restarted";
         elements.feedback.classList.add("feedback-top");
-        elements.feedback.classList.remove("feedback-right");
         feedbackAnimation?.cancel();
         feedbackAnimation = elements.feedback.animate(
             [{ opacity: 0.9 }, { opacity: 0 }],
             { duration: 800, easing: "ease-out" },
         );
-        zoneFeedbackAnimation?.cancel();
-        zoneFeedbackAnimation = null;
         return;
     }
     const adjustment = zone === "left" ? -10 : 10;
     if (!adjustRemaining(adjustment)) return;
     elements.feedbackLabel.textContent = adjustment > 0 ? "+10" : "-10";
-    elements.feedback.classList.toggle("feedback-right", zone === "right");
-    elements.feedback.classList.remove("feedback-top");
-    feedbackAnimation?.cancel();
-    feedbackAnimation = elements.feedback.animate(
-        [{ opacity: 0.9 }, { opacity: 0 }],
-        { duration: 800, easing: "ease-out" },
-    );
-    elements.zoneFeedback.classList.toggle("feedback-right", zone === "right");
-    zoneFeedbackAnimation?.cancel();
-    zoneFeedbackAnimation = elements.zoneFeedback.animate(
-        [{ opacity: 0.12 }, { opacity: 0 }],
-        { duration: 300, easing: "ease-out" },
-    );
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        const icon = zone === "left" ? elements.skipBack : elements.skipForward;
+        skipAnimations.get(icon)?.cancel();
+        skipAnimations.set(icon, icon.animate(
+            [
+                { transform: "scale(1)" },
+                { transform: "scale(2)", offset: 0.35 },
+                { transform: "scale(1)" },
+            ],
+            { duration: 350, easing: "ease-out" },
+        ));
+    }
 }
 
 function adjustInput(input: HTMLInputElement, adjustment: number): number | null {
@@ -415,8 +412,15 @@ for (const input of [elements.seconds, elements.notify]) {
     });
 }
 
+function showButtonFeedback(button: HTMLButtonElement): void {
+    button.classList.remove("button-feedback");
+    void button.offsetWidth;
+    button.classList.add("button-feedback");
+}
+
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-seconds]"))) {
     button.addEventListener("click", () => {
+        showButtonFeedback(button);
         const adjustment = Number(button.dataset.seconds);
         adjustInput(elements.seconds, adjustment);
     });
@@ -424,6 +428,7 @@ for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[d
 
 for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>("[data-notify]"))) {
     button.addEventListener("click", () => {
+        showButtonFeedback(button);
         adjustInput(elements.notify, Number(button.dataset.notify));
     });
 }
