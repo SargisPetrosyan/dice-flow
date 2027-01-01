@@ -171,15 +171,15 @@ function updateTimerControls(): void {
 
     const playAfter = elements.play.getBoundingClientRect();
     controlAnimations.push(elements.play.animate(
-        [{ transform: `translateX(${playBefore.left - playAfter.left}px)` }, { transform: "translateX(0)" }],
+        [{ left: `${playBefore.left - playAfter.left}px` }, { left: "0px" }],
         { duration: 300, easing: "ease-in-out" },
     ));
 
     const maskPosition = (play: DOMRect, restartLeft: number, restartTop: number): string =>
-        `${play.left + play.width / 2 - restartLeft - 500}px ${play.top + play.height / 2 - restartTop - 500}px`;
+        `${play.left + play.width / 2 - restartLeft - 256}px ${play.top + play.height / 2 - restartTop - 256}px`;
     const maskRestart = (restart: HTMLButtonElement): void => {
-        restart.style.maskImage = `radial-gradient(ellipse ${playBefore.width / 2}px ${playBefore.height / 2}px at 500px 500px, transparent 99%, black 100%)`;
-        restart.style.maskSize = "1000px 1000px";
+        restart.style.maskImage = `radial-gradient(ellipse ${playBefore.width / 2}px ${playBefore.height / 2}px at 256px 256px, transparent 99%, black 100%)`;
+        restart.style.maskSize = "512px 512px";
         restart.style.maskRepeat = "no-repeat";
     };
 
@@ -198,8 +198,8 @@ function updateTimerControls(): void {
         outgoingRestart = restartCopy;
         const animation = restartCopy.animate(
             [
-                { transform: "translateX(0)", maskPosition: maskPosition(playBefore, restartBefore.left, restartBefore.top) },
-                { transform: `translateX(${playAfter.left - restartBefore.left}px)`, maskPosition: maskPosition(playAfter, playAfter.left, restartBefore.top) },
+                { left: `${restartBefore.left - actionsBounds.left}px`, maskPosition: maskPosition(playBefore, restartBefore.left, restartBefore.top) },
+                { left: `${playAfter.left - actionsBounds.left}px`, maskPosition: maskPosition(playAfter, playAfter.left, restartBefore.top) },
             ],
             { duration: 300, easing: "ease-in-out" },
         );
@@ -215,8 +215,8 @@ function updateTimerControls(): void {
         maskRestart(elements.restart);
         const animation = elements.restart.animate(
             [
-                { transform: `translateX(${playBefore.left - restartAfter.left}px)`, maskPosition: maskPosition(playBefore, playBefore.left, restartAfter.top) },
-                { transform: "translateX(0)", maskPosition: maskPosition(playAfter, restartAfter.left, restartAfter.top) },
+                { left: `${playBefore.left - restartAfter.left}px`, maskPosition: maskPosition(playBefore, playBefore.left, restartAfter.top) },
+                { left: "0px", maskPosition: maskPosition(playAfter, restartAfter.left, restartAfter.top) },
             ],
             { duration: 300, easing: "ease-in-out" },
         );

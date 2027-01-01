@@ -481,13 +481,13 @@ test("timer controls slide together and apart without delaying state changes", (
 
   play.dispatch("click");
   assert.equal(restart.hidden, true);
-  assert.equal(play.animations[0].keyframes[0].transform, "translateX(-36px)");
+  assert.equal(play.animations[0].keyframes[0].left, "-36px");
   const copy = app.elements[".timer-actions"].children[0];
   assert.equal(copy.attributes["aria-hidden"], "true");
   assert.equal(copy.inert, true);
-  assert.equal(copy.animations[0].keyframes[1].transform, "translateX(-36px)");
-  assert.equal(copy.animations[0].keyframes[0].maskPosition, "-544px -472px");
-  assert.equal(copy.animations[0].keyframes[1].maskPosition, "-472px -472px");
+  assert.equal(copy.animations[0].keyframes[1].left, "100px");
+  assert.equal(copy.animations[0].keyframes[0].maskPosition, "-300px -228px");
+  assert.equal(copy.animations[0].keyframes[1].maskPosition, "-228px -228px");
   assert.match(copy.style.maskImage, /^radial-gradient/);
   assert.equal(copy.animations[0].keyframes.some((frame) => "opacity" in frame), false);
   assert.equal(copy.animations[0].options.duration, 300);
@@ -496,10 +496,10 @@ test("timer controls slide together and apart without delaying state changes", (
   play.dispatch("click");
   assert.equal(restart.hidden, false);
   assert.equal(copy.removed, true);
-  assert.equal(play.animations[1].keyframes[0].transform, "translateX(36px)");
-  assert.equal(restart.animations[0].keyframes[0].transform, "translateX(-36px)");
-  assert.equal(restart.animations[0].keyframes[0].maskPosition, "-472px -472px");
-  assert.equal(restart.animations[0].keyframes[1].maskPosition, "-544px -472px");
+  assert.equal(play.animations[1].keyframes[0].left, "36px");
+  assert.equal(restart.animations[0].keyframes[0].left, "-36px");
+  assert.equal(restart.animations[0].keyframes[0].maskPosition, "-228px -228px");
+  assert.equal(restart.animations[0].keyframes[1].maskPosition, "-300px -228px");
   assert.equal(restart.animations[0].keyframes.some((frame) => "opacity" in frame), false);
   assert.equal(restart.animations[0].options.duration, 300);
   restart.animations[0].onfinish();

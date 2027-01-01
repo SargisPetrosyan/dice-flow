@@ -176,6 +176,7 @@ body {
     font-size: 1.5rem;
     font-weight: 750;
     line-height: 1;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .timer-action[hidden] {
@@ -196,8 +197,12 @@ body {
     pointer-events: none;
 }
 
-.status {
+.status,
+.restart {
     position: relative;
+}
+
+.status {
     z-index: 1;
 }
 

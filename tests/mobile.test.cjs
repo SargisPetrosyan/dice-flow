@@ -563,6 +563,139 @@ test("mobile toolbar and warning animation", async (t) => {
         await checkOverlap(".restart");
       });
 
+      await t.test("restart stays behind the play control on touch devices", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 3,
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function checkOverlap(selector) {
+          for (const time of [75, 150, 225]) {
+            const bounds = await page.evaluate(({ selector, time }) => {
+              for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+                animation.pause();
+                animation.currentTime = time;
+              }
+              const play = document.querySelector(".status").getBoundingClientRect();
+              const restart = document.querySelector(selector).getBoundingClientRect();
+              return {
+                play: { x: play.x, y: play.y, width: play.width, height: play.height },
+                clip: {
+                  x: Math.floor(Math.min(play.left, restart.left)) - 2,
+                  y: Math.floor(Math.min(play.top, restart.top)) - 2,
+                  width: Math.ceil(Math.max(play.right, restart.right) - Math.min(play.left, restart.left)) + 4,
+                  height: Math.ceil(Math.max(play.bottom, restart.bottom) - Math.min(play.top, restart.top)) + 4,
+                },
+              };
+            }, { selector, time });
+            const visible = await page.screenshot({ clip: bounds.clip });
+            await page.locator(selector).evaluate((element) => { element.style.visibility = "hidden"; });
+            const hidden = await page.screenshot({ clip: bounds.clip });
+            await page.locator(selector).evaluate((element) => { element.style.visibility = ""; });
+            const differingPixels = await page.evaluate(async ({ visible, hidden, bounds }) => {
+              async function pixels(data) {
+                const image = new Image();
+                image.src = `data:image/png;base64,${data}`;
+                await image.decode();
+                const canvas = document.createElement("canvas");
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const context = canvas.getContext("2d");
+                context.drawImage(image, 0, 0);
+                return { data: context.getImageData(0, 0, image.width, image.height).data, width: image.width, height: image.height };
+              }
+              const a = await pixels(visible);
+              const b = await pixels(hidden);
+              const scale = a.width / bounds.clip.width;
+              const centerX = bounds.play.x + bounds.play.width / 2;
+              const centerY = bounds.play.y + bounds.play.height / 2;
+              const radius = bounds.play.width / 2 - 2;
+              let differences = 0;
+              for (let y = 0; y < a.height; y++) {
+                for (let x = 0; x < a.width; x++) {
+                  const screenX = bounds.clip.x + (x + 0.5) / scale;
+                  const screenY = bounds.clip.y + (y + 0.5) / scale;
+                  if (Math.hypot(screenX - centerX, screenY - centerY) >= radius) continue;
+                  const offset = (y * a.width + x) * 4;
+                  if (a.data.slice(offset, offset + 4).some((value, index) => value !== b.data[offset + index])) {
+                    differences++;
+                  }
+                }
+              }
+              return differences;
+            }, { visible: visible.toString("base64"), hidden: hidden.toString("base64"), bounds });
+            assert.equal(differingPixels, 0, `restart shows through at ${time}ms`);
+          }
+        }
+
+        await page.locator(".status").tap();
+        await checkOverlap(".timer-action-feedback");
+        await page.evaluate(() => {
+          for (const animation of document.querySelector(".timer-actions").getAnimations({ subtree: true })) {
+            animation.finish();
+          }
+        });
+        await page.locator(".timer-action-feedback").waitFor({ state: "detached" });
+        await page.locator(".status").tap();
+        await checkOverlap(".restart");
+      });
+
+      await t.test("restart mask tracks the play control during mobile animation", async (t) => {
+        const context = await browser.newContext({
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 3,
+          hasTouch: true,
+          isMobile: true,
+          reducedMotion: "no-preference",
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+        await page.goto(url);
+
+        async function trackMask(selector) {
+          return page.evaluate(async (selector) => {
+            const samples = [];
+            await new Promise((resolve) => {
+              function sample() {
+                const play = document.querySelector(".status").getBoundingClientRect();
+                const restart = document.querySelector(selector);
+                if (!restart || !restart.getAnimations().length) {
+                  resolve();
+                  return;
+                }
+                const rect = restart.getBoundingClientRect();
+                const [x, y] = getComputedStyle(restart).maskPosition.split(" ").map(parseFloat);
+                samples.push({
+                  x: Math.abs(rect.left + x + 256 - (play.left + play.width / 2)),
+                  y: Math.abs(rect.top + y + 256 - (play.top + play.height / 2)),
+                });
+                requestAnimationFrame(sample);
+              }
+              requestAnimationFrame(sample);
+            });
+            return samples;
+          }, selector);
+        }
+
+        await page.locator(".status").tap();
+        const outgoing = await trackMask(".timer-action-feedback");
+        await page.locator(".status").tap();
+        const incoming = await trackMask(".restart");
+        for (const [direction, samples] of [["outgoing", outgoing], ["incoming", incoming]]) {
+          assert.ok(samples.length >= 3, `${direction} animation has multiple frames`);
+          assert.ok(samples.every(({ x, y }) => x < 1 && y < 1),
+            `${direction} mask should follow play: ${JSON.stringify(samples)}`);
+        }
+      });
+
       await t.test("progress boundary and line stay connected during adjustments", async (t) => {
         const context = await browser.newContext({
           viewport: { width: 390, height: 844 },
